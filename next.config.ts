@@ -1,7 +1,8 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
+  // Self-hosted deploys use `node .next/standalone/server.js`.
+  output: "standalone",
   experimental: {
     agentFeedback: true,
   },

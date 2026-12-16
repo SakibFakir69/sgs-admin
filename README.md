@@ -34,7 +34,7 @@ NEXT_PUBLIC_SUPABASE_URL=https://<project>.supabase.co
 NEXT_PUBLIC_SUPABASE_ANON_KEY=<anon-or-publishable-key>
 ```
 
-These are public browser values. Never put the service-role key in this app.
+These are public browser values. Never put the service-role key in this app. In production set them for the build environment (Vercel env vars or `docker build --build-arg`); they are baked into the client bundle at build time.
 
 ## 2. Supabase setup
 
@@ -91,7 +91,59 @@ npm run start
 
 Optional quality gates: `npx tsc --noEmit`, `npm run lint`.
 
-## 5. API contract notes
+## 5. Deploy
+
+`next.config.ts` uses `output: "standalone"`, so the same build runs on Vercel, a Node server, or Docker.
+
+### Vercel (or any managed Next.js host)
+
+1. Import this folder as the project root (build `npm run build`, output auto-detected).
+2. Add environment variables for **Production and Preview**:
+   ```ini
+   NEXT_PUBLIC_API_URL=https://api.your-domain.com
+   NEXT_PUBLIC_SUPABASE_URL=https://<project>.supabase.co
+   NEXT_PUBLIC_SUPABASE_ANON_KEY=<anon-or-publishable-key>
+   ```
+3. Deploy. `NEXT_PUBLIC_*` values are inlined during `next build`, so changing them needs a rebuild, not just a restart.
+4. In Supabase → **Auth → URL Configuration**, set Site URL to the console URL and add `https://admin.your-domain.com/auth/callback`.
+5. Add that origin to the API's `CORS_ORIGINS` (see below).
+
+### Docker / VPS
+
+```bash
+docker build \
+  --build-arg NEXT_PUBLIC_API_URL=https://api.your-domain.com \
+  --build-arg NEXT_PUBLIC_SUPABASE_URL=https://<project>.supabase.co \
+  --build-arg NEXT_PUBLIC_SUPABASE_ANON_KEY=<key> \
+  -t sgs-admin .
+docker run -d --name sgs-admin -p 3000:3000 sgs-admin
+```
+
+Without Docker, the standalone output is enough:
+
+```bash
+npm ci
+npm run build
+cp -r public .next/standalone/
+cp -r .next/static .next/standalone/.next/
+PORT=3000 node .next/standalone/server.js
+```
+
+Run it behind nginx/Caddy with TLS rather than exposing Node directly.
+
+### API CORS (required)
+
+The NestJS API only accepts browser requests from the origins listed in `../server/.env`:
+
+```ini
+CORS_ORIGINS=https://admin.your-domain.com,https://shop.your-domain.com
+# Optional: allow https://*.vercel.app preview deployments
+CORS_ALLOW_VERCEL_PREVIEWS=true
+```
+
+Restart the API after changing it. Requests without an `Origin` header (curl, server-to-server, health checks) are always allowed. Cookies are not used, so `Access-Control-Allow-Credentials` stays off; the console sends a Bearer token in `Authorization`.
+
+## 6. API contract notes
 
 - All requests send `Authorization: Bearer <supabase-access-token>`; `lib/api.ts` attaches it and signs the user out on `401`.
 - Base URL comes from `NEXT_PUBLIC_API_URL`.
@@ -100,7 +152,7 @@ Optional quality gates: `npx tsc --noEmit`, `npm run lint`.
 - Filters are debounced client-side; lists are paginated and support search/category/status/date filters.
 - CSV export is generated in the browser from the currently loaded rows.
 
-## 6. Project layout
+## 7. Project layout
 
 ```
 app/
@@ -117,7 +169,7 @@ lib/
 proxy.ts                session refresh + route guard
 ```
 
-## 7. Security done for you
+## 8. Security done for you
 
 - Route protection happens in `proxy.ts` and again in `app/(dashboard)/layout.tsx` (defense in depth); the API independently enforces roles through `RolesGuard`.
 - `super_admin` satisfies `admin`-only endpoints; `super_admin`-only endpoints reject `admin`.
