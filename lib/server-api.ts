@@ -11,8 +11,11 @@ export type SessionContextResult =
   | { status: "unavailable"; message: string }
   | { status: "ok"; profile: AdminProfile; accessToken: string; email: string };
 
-function apiBase() {
-  return (process.env.API_URL || process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000").replace(/\/+$/, "");
+function apiBase(): string | null {
+  const configured = process.env.API_URL || process.env.NEXT_PUBLIC_API_URL;
+  if (configured) return configured.replace(/\/+$/, "");
+  // Never default to localhost in a production build.
+  return process.env.NODE_ENV === "production" ? null : "http://localhost:5000";
 }
 
 export function isAdminRole(role: unknown): role is "admin" | "super_admin" {
@@ -23,6 +26,15 @@ export async function getSessionContext(): Promise<SessionContextResult> {
   // Exclude the whole session check from prerendering: Supabase reads the
   // current time while loading a session, which is request-time data.
   await io();
+
+  const base = apiBase();
+  if (!base) {
+    return {
+      status: "unavailable",
+      message:
+        "This deployment has no API URL. Set NEXT_PUBLIC_API_URL (or API_URL) to the public NestJS API origin and redeploy.",
+    };
+  }
 
   const supabase = await createClient();
   const {
@@ -39,7 +51,7 @@ export async function getSessionContext(): Promise<SessionContextResult> {
 
   let response: Response;
   try {
-    response = await fetch(`${apiBase()}/users/me`, {
+    response = await fetch(`${base}/users/me`, {
       headers: { Authorization: `Bearer ${accessToken}` },
       cache: "no-store",
     });

@@ -5,7 +5,15 @@ import { useSearchParams } from "next/navigation";
 
 import { createClient } from "@/lib/supabase/client";
 
-export const API_URL = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000").replace(/\/+$/, "");
+const configuredApiUrl = (process.env.NEXT_PUBLIC_API_URL ?? "").replace(/\/+$/, "");
+
+// Never fall back to localhost in a production build: that would make every
+// visitor's browser call its own machine instead of the API.
+export const API_URL =
+  configuredApiUrl || (process.env.NODE_ENV === "production" ? "" : "http://localhost:5000");
+
+export const API_NOT_CONFIGURED_MESSAGE =
+  "This deployment has no API URL. Set NEXT_PUBLIC_API_URL to the public NestJS API origin and redeploy.";
 
 export class ApiError extends Error {
   status: number;
@@ -56,6 +64,11 @@ export interface ApiRequestOptions extends Omit<RequestInit, "body"> {
 
 export async function apiFetch<T>(path: string, options: ApiRequestOptions = {}): Promise<T> {
   const { json, headers: rawHeaders, skipAuth, ...rest } = options;
+
+  if (!/^https?:\/\//.test(path) && !API_URL) {
+    throw new ApiError(API_NOT_CONFIGURED_MESSAGE, 0);
+  }
+
   const url = /^https?:\/\//.test(path) ? path : `${API_URL}${path.startsWith("/") ? path : `/${path}`}`;
 
   const run = async (token: string | null): Promise<Response> => {
