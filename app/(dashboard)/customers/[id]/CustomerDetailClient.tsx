@@ -131,7 +131,15 @@ export function CustomerDetailClient() {
   }
 
   if (loading && !detail) return <LoadingCard rows={8} />;
-  if (error && !detail) return <ErrorState message={error} onRetry={() => void loadDetail()} />;
+  if (error && !detail)
+    return (
+      <ErrorState
+        message={error}
+        onRetry={() => void loadDetail()}
+        backHref="/customers"
+        backLabel="Back to customers"
+      />
+    );
   if (!detail) return null;
 
   const { customer, stats } = detail;

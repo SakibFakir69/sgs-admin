@@ -13,7 +13,7 @@ import {
   TableLoading,
 } from "@/components/ui/Primitives";
 import { useToast } from "@/components/ui/Toast";
-import { apiFetch, buildQuery, useDebouncedValue, usePageTitle } from "@/lib/api";
+import { apiFetch, buildQuery, useDebouncedValue, usePageTitle, useSearchParamState } from "@/lib/api";
 import type { Game, Package, Paginated } from "@/lib/types";
 import { cn, formatBDT } from "@/lib/utils";
 
@@ -57,7 +57,7 @@ export function PackagesClient() {
 
   const [gameFilter, setGameFilter] = useState("");
   const [activeFilter, setActiveFilter] = useState("");
-  const [searchInput, setSearchInput] = useState("");
+  const [searchInput, setSearchInput] = useSearchParamState("search");
   const [page, setPage] = useState(1);
   const search = useDebouncedValue(searchInput.trim(), 350);
 

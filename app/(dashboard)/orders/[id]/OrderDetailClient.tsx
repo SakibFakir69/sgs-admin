@@ -140,7 +140,14 @@ export function OrderDetailClient() {
     return <LoadingCard rows={8} />;
   }
   if (error && !order) {
-    return <ErrorState message={error} onRetry={() => void load()} />;
+    return (
+      <ErrorState
+        message={error}
+        onRetry={() => void load()}
+        backHref="/orders"
+        backLabel="Back to orders"
+      />
+    );
   }
   if (!order) return null;
 

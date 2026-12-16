@@ -5,13 +5,13 @@ import Link from "next/link";
 
 import { Icon } from "@/components/ui/Icon";
 import { EmptyState, ErrorState, PageHeader, Pagination } from "@/components/ui/Primitives";
-import { apiFetch, buildQuery, useDebouncedValue, usePageTitle } from "@/lib/api";
+import { apiFetch, buildQuery, useDebouncedValue, usePageTitle, useSearchParamState } from "@/lib/api";
 import type { Customer, Paginated } from "@/lib/types";
 import { cn, formatDate, formatNumber } from "@/lib/utils";
 
 export function CustomersClient() {
   usePageTitle("Customers");
-  const [searchInput, setSearchInput] = useState("");
+  const [searchInput, setSearchInput] = useSearchParamState("search");
   const [status, setStatus] = useState("all");
   const [includeDeleted, setIncludeDeleted] = useState(false);
   const [page, setPage] = useState(1);

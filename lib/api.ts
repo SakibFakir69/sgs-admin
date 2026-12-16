@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
 
 import { createClient } from "@/lib/supabase/client";
 
@@ -192,6 +193,23 @@ export function useDebouncedValue<T>(value: T, delay = 350): T {
     return () => clearTimeout(timer);
   }, [value, delay]);
   return debounced;
+}
+
+/**
+ * Local input state that stays in sync with a URL search param. Global search
+ * results and quick actions deep link into list pages (`?search=...`), so the
+ * filter must follow the URL even when only the query string changes.
+ */
+export function useSearchParamState(name: string) {
+  const searchParams = useSearchParams();
+  const value = searchParams.get(name) ?? "";
+  const [state, setState] = useState(value);
+
+  useEffect(() => {
+    setState(value);
+  }, [value]);
+
+  return [state, setState] as const;
 }
 
 export function downloadCsv(filename: string, csv: string) {

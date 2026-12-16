@@ -13,7 +13,7 @@ import {
   StatusBadge,
   TableLoading,
 } from "@/components/ui/Primitives";
-import { apiFetch, buildQuery, useDebouncedValue, usePageTitle } from "@/lib/api";
+import { apiFetch, buildQuery, useDebouncedValue, usePageTitle, useSearchParamState } from "@/lib/api";
 import type { Order, Paginated } from "@/lib/types";
 import { cn, formatBDT, formatDateTime, formatNumber } from "@/lib/utils";
 
@@ -40,8 +40,8 @@ export function OrdersClient() {
 
   const statusParam = searchParams.get("status") ?? "all";
   const status = STATUS_TABS.some((tab) => tab.key === statusParam) ? statusParam : "all";
-  const [searchInput, setSearchInput] = useState(searchParams.get("search") ?? "");
-  const [method, setMethod] = useState(searchParams.get("method") ?? "");
+  const [searchInput, setSearchInput] = useSearchParamState("search");
+  const [method, setMethod] = useSearchParamState("method");
   const [page, setPage] = useState(1);
   const search = useDebouncedValue(searchInput.trim(), 350);
   const [result, setResult] = useState<Paginated<Order> | null>(null);

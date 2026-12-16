@@ -95,7 +95,15 @@ export function SupportDetailClient() {
   }
 
   if (loading && !ticket) return <LoadingCard rows={8} />;
-  if (error && !ticket) return <ErrorState message={error} onRetry={() => void load()} />;
+  if (error && !ticket)
+    return (
+      <ErrorState
+        message={error}
+        onRetry={() => void load()}
+        backHref="/support"
+        backLabel="Back to support"
+      />
+    );
   if (!ticket) return null;
 
   const order = ticket.orders ?? ticket.order ?? null;

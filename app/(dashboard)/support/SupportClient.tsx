@@ -12,7 +12,7 @@ import {
   Pagination,
   TableLoading,
 } from "@/components/ui/Primitives";
-import { apiFetch, buildQuery, useDebouncedValue, usePageTitle } from "@/lib/api";
+import { apiFetch, buildQuery, useDebouncedValue, usePageTitle, useSearchParamState } from "@/lib/api";
 import type { Paginated, SupportTicket } from "@/lib/types";
 import { cn, formatDateTime, formatNumber } from "@/lib/utils";
 
@@ -37,7 +37,7 @@ export function SupportClient() {
 
   const statusParam = searchParams.get("status") ?? "all";
   const status = STATUS_TABS.some((tab) => tab.key === statusParam) ? statusParam : "all";
-  const [searchInput, setSearchInput] = useState("");
+  const [searchInput, setSearchInput] = useSearchParamState("search");
   const [page, setPage] = useState(1);
   const search = useDebouncedValue(searchInput.trim(), 350);
   const [result, setResult] = useState<Paginated<SupportTicket> | null>(null);

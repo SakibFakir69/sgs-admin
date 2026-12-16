@@ -13,7 +13,7 @@ import {
   TableLoading,
 } from "@/components/ui/Primitives";
 import { useToast } from "@/components/ui/Toast";
-import { apiFetch, buildQuery, useDebouncedValue, usePageTitle } from "@/lib/api";
+import { apiFetch, buildQuery, useDebouncedValue, usePageTitle, useSearchParamState } from "@/lib/api";
 import type { Coupon, CouponListResponse } from "@/lib/types";
 import { cn, formatBDT, formatDateTime, formatInputDate, formatNumber } from "@/lib/utils";
 
@@ -59,7 +59,7 @@ export function CouponsClient() {
   usePageTitle("Coupons");
 
   const [status, setStatus] = useState("all");
-  const [searchInput, setSearchInput] = useState("");
+  const [searchInput, setSearchInput] = useSearchParamState("search");
   const [page, setPage] = useState(1);
   const search = useDebouncedValue(searchInput.trim(), 350);
   const [result, setResult] = useState<CouponListResponse | null>(null);

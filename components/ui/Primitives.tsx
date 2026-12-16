@@ -1,4 +1,6 @@
 import type { ReactNode } from "react";
+import Link from "next/link";
+
 import { Icon, type IconName } from "./Icon";
 import { classForStatus, cn, formatNumber, orderStatusLabel, type OrderStatus } from "@/lib/utils";
 
@@ -155,19 +157,42 @@ export function EmptyState({
   );
 }
 
-export function ErrorState({ message, onRetry }: { message: string; onRetry?: () => void }) {
+export function ErrorState({
+  message,
+  onRetry,
+  backHref,
+  backLabel,
+}: {
+  message: string;
+  onRetry?: () => void;
+  backHref?: string;
+  backLabel?: string;
+}) {
+  const notFound = /not found/i.test(message);
   return (
     <div className="card card-pad flex flex-col items-center text-center gap-sm py-xl">
       <div className="w-11 h-11 rounded bg-danger-container border border-danger/30 flex items-center justify-center text-on-danger-container">
-        <Icon name="warning" className="text-title-lg" />
+        <Icon name={notFound ? "search" : "warning"} className="text-title-lg" />
       </div>
-      <h3 className="font-title text-title-lg text-primary-text">Something went wrong</h3>
+      <h3 className="font-title text-title-lg text-primary-text">
+        {notFound ? "Not found" : "Something went wrong"}
+      </h3>
       <p className="font-body text-body-sm text-secondary-text max-w-[448px]">{message}</p>
-      {onRetry ? (
-        <button type="button" className="btn-secondary btn-sm mt-sm" onClick={onRetry}>
-          <Icon name="refresh" />
-          Try again
-        </button>
+      {onRetry || backHref ? (
+        <div className="flex flex-wrap items-center justify-center gap-sm mt-sm">
+          {backHref ? (
+            <Link href={backHref} className="btn-secondary btn-sm">
+              <Icon name="arrow_back" />
+              {backLabel ?? "Go back"}
+            </Link>
+          ) : null}
+          {onRetry ? (
+            <button type="button" className="btn-secondary btn-sm" onClick={onRetry}>
+              <Icon name="refresh" />
+              Try again
+            </button>
+          ) : null}
+        </div>
       ) : null}
     </div>
   );

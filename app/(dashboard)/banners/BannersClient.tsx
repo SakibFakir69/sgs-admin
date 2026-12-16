@@ -7,7 +7,7 @@ import { ConfirmDialog, Modal } from "@/components/ui/Modal";
 import { Icon } from "@/components/ui/Icon";
 import { EmptyState, ErrorState, LoadingCard, PageHeader } from "@/components/ui/Primitives";
 import { useToast } from "@/components/ui/Toast";
-import { apiFetch, usePageTitle } from "@/lib/api";
+import { apiFetch, usePageTitle, useSearchParamState } from "@/lib/api";
 import type { Banner } from "@/lib/types";
 import { cn, formatDateTime } from "@/lib/utils";
 
@@ -34,7 +34,7 @@ export function BannersClient() {
   const [banners, setBanners] = useState<Banner[] | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useSearchParamState("search");
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<Banner | null>(null);
   const [form, setForm] = useState<BannerFormState>(EMPTY_FORM);
