@@ -1,13 +1,14 @@
 /* eslint-disable @next/next/no-img-element */
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 
 import { ConfirmDialog, Modal } from "@/components/ui/Modal";
 import { Icon } from "@/components/ui/Icon";
 import { EmptyState, ErrorState, LoadingCard, PageHeader } from "@/components/ui/Primitives";
 import { useToast } from "@/components/ui/Toast";
 import { apiFetch, usePageTitle, useSearchParamState } from "@/lib/api";
+import { rtkErrorMessage, useGetBannersQuery } from "@/lib/redux/api";
 import type { Banner } from "@/lib/types";
 import { cn, formatDateTime } from "@/lib/utils";
 
@@ -31,9 +32,11 @@ export function BannersClient() {
   const { toast } = useToast();
   usePageTitle("Banners");
 
-  const [banners, setBanners] = useState<Banner[] | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const { data: bannersData, error: queryError, isFetching: loading, refetch } = useGetBannersQuery(undefined, {
+    refetchOnMountOrArgChange: true,
+  });
+  const banners = bannersData ?? null;
+  const error = queryError ? rtkErrorMessage(queryError, "Unable to load banners.") : null;
   const [search, setSearch] = useSearchParamState("search");
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<Banner | null>(null);
@@ -44,28 +47,11 @@ export function BannersClient() {
   const [deleteTarget, setDeleteTarget] = useState<Banner | null>(null);
   const [deleting, setDeleting] = useState(false);
 
-  const load = useCallback(async (silent = false) => {
-    if (!silent) setLoading(true);
-    setError(null);
-    try {
-      const data = await apiFetch<Banner[]>("/banners");
-      setBanners(data ?? []);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Unable to load banners.");
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
   useEffect(() => {
-    void load();
-  }, [load]);
-
-  useEffect(() => {
-    const handler = () => void load(true);
+    const handler = () => void refetch();
     window.addEventListener("sgs:refresh", handler);
     return () => window.removeEventListener("sgs:refresh", handler);
-  }, [load]);
+  }, [refetch]);
 
   function openCreate() {
     setEditing(null);
@@ -128,7 +114,7 @@ export function BannersClient() {
         toast("Banner uploaded.");
       }
       setModalOpen(false);
-      await load(true);
+      await refetch();
     } catch (err) {
       toast(err instanceof Error ? err.message : "Unable to save banner.", "error");
     } finally {
@@ -144,7 +130,7 @@ export function BannersClient() {
         json: {},
       });
       toast(banner.is_active ? "Banner deactivated." : "Banner activated.");
-      await load(true);
+      await refetch();
     } catch (err) {
       toast(err instanceof Error ? err.message : "Unable to update banner.", "error");
     } finally {
@@ -172,7 +158,7 @@ export function BannersClient() {
             : apiFetch(`/banners/${item.id}`, { method: "PATCH", json: { displayOrder: i } }),
         ),
       );
-      await load(true);
+      await refetch();
     } catch (err) {
       toast(err instanceof Error ? err.message : "Unable to reorder banners.", "error");
     } finally {
@@ -187,7 +173,7 @@ export function BannersClient() {
       await apiFetch(`/banners/${deleteTarget.id}`, { method: "DELETE" });
       toast("Banner deleted.");
       setDeleteTarget(null);
-      await load(true);
+      await refetch();
     } catch (err) {
       toast(err instanceof Error ? err.message : "Unable to delete banner.", "error");
     } finally {
@@ -216,7 +202,7 @@ export function BannersClient() {
         subtitle="Manage promotional banners shown on the storefront homepage."
         actions={
           <>
-            <button type="button" className="btn-secondary" onClick={() => void load(true)} disabled={loading}>
+            <button type="button" className="btn-secondary" onClick={() => void refetch()} disabled={loading}>
               <Icon name="refresh" className={loading ? "animate-spin" : undefined} />
               Refresh
             </button>
@@ -249,7 +235,7 @@ export function BannersClient() {
           ))}
         </div>
       ) : error && !banners ? (
-        <ErrorState message={error} onRetry={() => void load()} />
+        <ErrorState message={error} onRetry={() => void refetch()} />
       ) : !filtered || filtered.length === 0 ? (
         <div className="card card-pad">
           <EmptyState

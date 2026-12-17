@@ -14,7 +14,8 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { BrandMark, Icon, type IconName } from "@/components/ui/Icon";
 import { ToastProvider } from "@/components/ui/Toast";
-import { apiFetch, buildQuery, useDebouncedValue } from "@/lib/api";
+import { useDebouncedValue } from "@/lib/api";
+import { useGetNavQuery, useSearchQuery } from "@/lib/redux/api";
 import { createClient } from "@/lib/supabase/client";
 import type { AdminProfile, NavCounts, SearchResponse } from "@/lib/types";
 import { cn, initials, roleLabel } from "@/lib/utils";
@@ -47,30 +48,27 @@ export function AppShell({ profile, children }: { profile: AdminProfile; childre
   const router = useRouter();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
-  const [navCounts, setNavCounts] = useState<NavCounts>(EMPTY_NAV);
+  const { data: navData, refetch: refetchNav } = useGetNavQuery(undefined, {
+    pollingInterval: 60_000,
+  });
+  const navCounts = navData ?? EMPTY_NAV;
   const [search, setSearch] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
-  const [searchResults, setSearchResults] = useState<SearchResponse | null>(null);
-  const [searchLoading, setSearchLoading] = useState(false);
+  const debouncedSearch = useDebouncedValue(search.trim(), 250);
+  const { data: searchData, isFetching: searchLoading } = useSearchQuery(debouncedSearch, {
+    skip: !debouncedSearch,
+  });
+  const searchResults: SearchResponse | null = searchData ?? null;
   const [notifOpen, setNotifOpen] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
-  const debouncedSearch = useDebouncedValue(search.trim(), 250);
   const searchRef = useRef<HTMLDivElement>(null);
   const notifRef = useRef<HTMLDivElement>(null);
   const userMenuRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
 
   const refreshNav = useCallback(() => {
-    apiFetch<NavCounts>("/admin/nav")
-      .then((counts) => setNavCounts(counts))
-      .catch(() => undefined);
-  }, []);
-
-  useEffect(() => {
-    refreshNav();
-    const timer = setInterval(refreshNav, 60_000);
-    return () => clearInterval(timer);
-  }, [refreshNav]);
+    void refetchNav();
+  }, [refetchNav]);
 
   useEffect(() => {
     setSidebarOpen(false);
@@ -98,29 +96,6 @@ export function AppShell({ profile, children }: { profile: AdminProfile; childre
       return next;
     });
   }
-
-  useEffect(() => {
-    if (!debouncedSearch) {
-      setSearchResults(null);
-      setSearchLoading(false);
-      return;
-    }
-    let cancelled = false;
-    setSearchLoading(true);
-    apiFetch<SearchResponse>(`/admin/search${buildQuery({ q: debouncedSearch })}`)
-      .then((result) => {
-        if (!cancelled) setSearchResults(result);
-      })
-      .catch(() => {
-        if (!cancelled) setSearchResults(null);
-      })
-      .finally(() => {
-        if (!cancelled) setSearchLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [debouncedSearch]);
 
   useEffect(() => {
     function onPointerDown(event: MouseEvent) {

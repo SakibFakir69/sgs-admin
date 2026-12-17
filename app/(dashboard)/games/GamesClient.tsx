@@ -1,7 +1,7 @@
 /* eslint-disable @next/next/no-img-element */
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { useSearchParams } from "next/navigation";
 
 import { ConfirmDialog, Modal } from "@/components/ui/Modal";
@@ -9,6 +9,7 @@ import { Icon } from "@/components/ui/Icon";
 import { EmptyState, ErrorState, LoadingCard, PageHeader } from "@/components/ui/Primitives";
 import { useToast } from "@/components/ui/Toast";
 import { apiFetch, usePageTitle, useSearchParamState } from "@/lib/api";
+import { rtkErrorMessage, useGetGamesQuery } from "@/lib/redux/api";
 import type { Game } from "@/lib/types";
 import { cn, slugify } from "@/lib/utils";
 
@@ -39,9 +40,11 @@ export function GamesClient() {
   const { toast } = useToast();
   usePageTitle("Games");
 
-  const [games, setGames] = useState<Game[] | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const { data: gamesData, error: queryError, isFetching: loading, refetch } = useGetGamesQuery(undefined, {
+    refetchOnMountOrArgChange: true,
+  });
+  const games = gamesData ?? null;
+  const error = queryError ? rtkErrorMessage(queryError, "Unable to load games.") : null;
   const [search, setSearch] = useSearchParamState("search");
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<Game | null>(null);
@@ -53,28 +56,11 @@ export function GamesClient() {
   const [deleteTarget, setDeleteTarget] = useState<Game | null>(null);
   const [deleting, setDeleting] = useState(false);
 
-  const load = useCallback(async (silent = false) => {
-    if (!silent) setLoading(true);
-    setError(null);
-    try {
-      const data = await apiFetch<Game[]>("/admin/games");
-      setGames(data ?? []);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Unable to load games.");
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
   useEffect(() => {
-    void load();
-  }, [load]);
-
-  useEffect(() => {
-    const handler = () => void load(true);
+    const handler = () => void refetch();
     window.addEventListener("sgs:refresh", handler);
     return () => window.removeEventListener("sgs:refresh", handler);
-  }, [load]);
+  }, [refetch]);
 
   useEffect(() => {
     if (searchParams.get("new") === "1") openCreate();
@@ -163,7 +149,7 @@ export function GamesClient() {
 
       toast(editing ? "Game updated." : "Game created.");
       setModalOpen(false);
-      await load(true);
+      await refetch();
     } catch (err) {
       toast(err instanceof Error ? err.message : "Unable to save game.", "error");
     } finally {
@@ -179,7 +165,7 @@ export function GamesClient() {
         json: {},
       });
       toast(game.is_active ? "Game deactivated." : "Game activated.");
-      await load(true);
+      await refetch();
     } catch (err) {
       toast(err instanceof Error ? err.message : "Unable to update game.", "error");
     } finally {
@@ -200,7 +186,7 @@ export function GamesClient() {
     setBusyId(game.id);
     try {
       await apiFetch("/admin/games/reorder", { method: "POST", json: { items } });
-      await load(true);
+      await refetch();
     } catch (err) {
       toast(err instanceof Error ? err.message : "Unable to reorder games.", "error");
     } finally {
@@ -215,7 +201,7 @@ export function GamesClient() {
       await apiFetch(`/admin/games/${deleteTarget.id}`, { method: "DELETE" });
       toast("Game deleted.");
       setDeleteTarget(null);
-      await load(true);
+      await refetch();
     } catch (err) {
       toast(err instanceof Error ? err.message : "Unable to delete game.", "error");
     } finally {
@@ -243,7 +229,7 @@ export function GamesClient() {
         subtitle="Manage the game catalog, ordering, required player fields and game artwork."
         actions={
           <>
-            <button type="button" className="btn-secondary" onClick={() => void load(true)} disabled={loading}>
+            <button type="button" className="btn-secondary" onClick={() => void refetch()} disabled={loading}>
               <Icon name="refresh" className={loading ? "animate-spin" : undefined} />
               Refresh
             </button>
@@ -276,7 +262,7 @@ export function GamesClient() {
           ))}
         </div>
       ) : error && !games ? (
-        <ErrorState message={error} onRetry={() => void load()} />
+        <ErrorState message={error} onRetry={() => void refetch()} />
       ) : !filtered || filtered.length === 0 ? (
         <div className="card card-pad">
           <EmptyState

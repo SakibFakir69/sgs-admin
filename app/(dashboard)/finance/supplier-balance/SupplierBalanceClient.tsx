@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 
 import { Icon } from "@/components/ui/Icon";
@@ -11,8 +11,8 @@ import {
   StatCard,
   TableLoading,
 } from "@/components/ui/Primitives";
-import { apiFetch, downloadCsv, usePageTitle } from "@/lib/api";
-import type { SupplierBalanceResponse } from "@/lib/types";
+import { downloadCsv, usePageTitle } from "@/lib/api";
+import { rtkErrorMessage, useGetSupplierBalanceQuery } from "@/lib/redux/api";
 import { formatBDT, formatDate, formatNumber, toCsv } from "@/lib/utils";
 
 type SortKey = "totalAmount" | "purchases" | "supplier";
@@ -20,34 +20,16 @@ type SortKey = "totalAmount" | "purchases" | "supplier";
 export function SupplierBalanceClient() {
   usePageTitle("Supplier spend");
 
-  const [data, setData] = useState<SupplierBalanceResponse | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const { data, error: queryError, isFetching: loading, refetch } = useGetSupplierBalanceQuery();
+  const error = queryError ? rtkErrorMessage(queryError, "Unable to load supplier spending.") : null;
   const [search, setSearch] = useState("");
   const [sortKey, setSortKey] = useState<SortKey>("totalAmount");
 
-  const load = useCallback(async (silent = false) => {
-    if (!silent) setLoading(true);
-    setError(null);
-    try {
-      const result = await apiFetch<SupplierBalanceResponse>("/admin/finance/supplier-balance");
-      setData(result);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Unable to load supplier spending.");
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
   useEffect(() => {
-    void load();
-  }, [load]);
-
-  useEffect(() => {
-    const handler = () => void load(true);
+    const handler = () => void refetch();
     window.addEventListener("sgs:refresh", handler);
     return () => window.removeEventListener("sgs:refresh", handler);
-  }, [load]);
+  }, [refetch]);
 
   const rows = useMemo(() => {
     const list = data?.data ?? [];
@@ -88,7 +70,7 @@ export function SupplierBalanceClient() {
         subtitle="How much you have spent with each supplier, e.g. Shell or UniPin."
         actions={
           <>
-            <button type="button" className="btn-secondary" onClick={() => void load(true)} disabled={loading}>
+            <button type="button" className="btn-secondary" onClick={() => void refetch()} disabled={loading}>
               <Icon name="refresh" className={loading ? "animate-spin" : undefined} />
               Refresh
             </button>
@@ -131,7 +113,7 @@ export function SupplierBalanceClient() {
       </div>
 
       {error && !data ? (
-        <ErrorState message={error} onRetry={() => void load()} />
+        <ErrorState message={error} onRetry={() => void refetch()} />
       ) : (
         <div className="table-shell">
           <div className="overflow-x-auto">

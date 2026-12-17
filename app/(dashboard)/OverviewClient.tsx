@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 
@@ -16,8 +16,8 @@ import {
   StatusBadge,
   TableLoading,
 } from "@/components/ui/Primitives";
-import { apiFetch, buildQuery, downloadCsv, usePageTitle } from "@/lib/api";
-import type { DashboardOverview } from "@/lib/types";
+import { downloadCsv, usePageTitle } from "@/lib/api";
+import { rtkErrorMessage, useGetDashboardQuery } from "@/lib/redux/api";
 import {
   cn,
   formatBDT,
@@ -67,44 +67,36 @@ export function OverviewClient() {
   const rangeKey = searchParams.get("range") ?? "monthly";
   const fromParam = searchParams.get("from");
   const toParam = searchParams.get("to");
-  const [data, setData] = useState<DashboardOverview | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
   const [orderTab, setOrderTab] = useState("all");
   const [customFrom, setCustomFrom] = useState(fromParam ?? DEFAULT_FROM_DATE);
   const [customTo, setCustomTo] = useState(toParam ?? DEFAULT_TO_DATE);
 
-  const load = useCallback(
-    async (silent = false) => {
-      if (!silent) setLoading(true);
-      setError(null);
-      try {
-        const query = buildQuery({
-          range: rangeKey,
-          from: rangeKey === "custom" ? customFrom : undefined,
-          to: rangeKey === "custom" ? customTo : undefined,
-        });
-        const overview = await apiFetch<DashboardOverview>(`/admin/dashboard${query}`);
-        setData(overview);
-        refreshNav();
-      } catch (err) {
-        setError(err instanceof Error ? err.message : "Unable to load dashboard.");
-      } finally {
-        setLoading(false);
-      }
-    },
-    [rangeKey, customFrom, customTo, refreshNav],
+  const queryArgs = useMemo(
+    () => ({
+      range: rangeKey,
+      from: rangeKey === "custom" ? customFrom : undefined,
+      to: rangeKey === "custom" ? customTo : undefined,
+    }),
+    [rangeKey, customFrom, customTo],
   );
+  const {
+    data: queryData,
+    error: queryError,
+    isFetching: loading,
+    refetch,
+  } = useGetDashboardQuery(queryArgs);
+  const data = queryData ?? null;
+  const error = queryError ? rtkErrorMessage(queryError, "Unable to load dashboard.") : null;
 
   useEffect(() => {
-    void load();
-  }, [load]);
+    if (queryData) refreshNav();
+  }, [queryData, refreshNav]);
 
   useEffect(() => {
-    const handler = () => void load(true);
+    const handler = () => void refetch();
     window.addEventListener("sgs:refresh", handler);
     return () => window.removeEventListener("sgs:refresh", handler);
-  }, [load]);
+  }, [refetch]);
 
   function selectRange(key: string) {
     const params = new URLSearchParams();
@@ -191,7 +183,7 @@ export function OverviewClient() {
   }
 
   if (error && !data) {
-    return <ErrorState message={error} onRetry={() => void load()} />;
+    return <ErrorState message={error} onRetry={() => void refetch()} />;
   }
 
   if (!data) return null;
@@ -227,7 +219,7 @@ export function OverviewClient() {
                 </button>
               ))}
             </div>
-            <button type="button" className="btn-secondary" onClick={() => void load(true)} disabled={loading}>
+            <button type="button" className="btn-secondary" onClick={() => void refetch()} disabled={loading}>
               <Icon name="refresh" className={loading ? "animate-spin" : undefined} />
               Refresh
             </button>

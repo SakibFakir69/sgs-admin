@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 
 import { ConfirmDialog, Modal } from "@/components/ui/Modal";
 import { Icon } from "@/components/ui/Icon";
@@ -13,8 +13,9 @@ import {
   TableLoading,
 } from "@/components/ui/Primitives";
 import { useToast } from "@/components/ui/Toast";
-import { apiFetch, buildQuery, useDebouncedValue, usePageTitle } from "@/lib/api";
-import type { NotificationItem, NotificationListResponse } from "@/lib/types";
+import { apiFetch, useDebouncedValue, usePageTitle } from "@/lib/api";
+import { rtkErrorMessage, useGetNotificationsQuery } from "@/lib/redux/api";
+import type { NotificationItem } from "@/lib/types";
 import { cn, formatDateTime, formatNumber } from "@/lib/utils";
 
 const STATUS_TABS = [
@@ -83,9 +84,21 @@ export function NotificationsClient() {
   const [searchInput, setSearchInput] = useState("");
   const [page, setPage] = useState(1);
   const search = useDebouncedValue(searchInput.trim(), 350);
-  const [result, setResult] = useState<NotificationListResponse | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const listArgs = useMemo(
+    () => ({
+      search: search || undefined,
+      status,
+      type: typeFilter,
+      page,
+      limit: 20,
+    }),
+    [search, status, typeFilter, page],
+  );
+  const { data: result, error: queryError, isFetching: loading, refetch } = useGetNotificationsQuery(
+    listArgs,
+    { refetchOnMountOrArgChange: true },
+  );
+  const error = queryError ? rtkErrorMessage(queryError, "Unable to load notifications.") : null;
 
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<NotificationItem | null>(null);
@@ -95,43 +108,15 @@ export function NotificationsClient() {
   const [deleteTarget, setDeleteTarget] = useState<NotificationItem | null>(null);
   const [deleting, setDeleting] = useState(false);
 
-  const load = useCallback(
-    async (silent = false) => {
-      if (!silent) setLoading(true);
-      setError(null);
-      try {
-        const data = await apiFetch<NotificationListResponse>(
-          `/admin/notifications${buildQuery({
-            search: search || undefined,
-            status,
-            type: typeFilter,
-            page,
-            limit: 20,
-          })}`,
-        );
-        setResult(data);
-      } catch (err) {
-        setError(err instanceof Error ? err.message : "Unable to load notifications.");
-      } finally {
-        setLoading(false);
-      }
-    },
-    [search, status, typeFilter, page],
-  );
-
-  useEffect(() => {
-    void load();
-  }, [load]);
-
   useEffect(() => {
     setPage(1);
   }, [search, status, typeFilter]);
 
   useEffect(() => {
-    const handler = () => void load(true);
+    const handler = () => void refetch();
     window.addEventListener("sgs:refresh", handler);
     return () => window.removeEventListener("sgs:refresh", handler);
-  }, [load]);
+  }, [refetch]);
 
   function openCreate() {
     setEditing(null);
@@ -198,7 +183,7 @@ export function NotificationsClient() {
         toast("Notification created.");
       }
       setModalOpen(false);
-      await load(true);
+      await refetch();
     } catch (err) {
       toast(err instanceof Error ? err.message : "Unable to save notification.", "error");
     } finally {
@@ -211,7 +196,7 @@ export function NotificationsClient() {
     try {
       await apiFetch(`/admin/notifications/${item.id}/send`, { method: "POST", json: {} });
       toast("Notification marked as sent.");
-      await load(true);
+      await refetch();
     } catch (err) {
       toast(err instanceof Error ? err.message : "Unable to send notification.", "error");
     } finally {
@@ -226,7 +211,7 @@ export function NotificationsClient() {
       await apiFetch(`/admin/notifications/${deleteTarget.id}`, { method: "DELETE" });
       toast("Notification deleted.");
       setDeleteTarget(null);
-      await load(true);
+      await refetch();
     } catch (err) {
       toast(err instanceof Error ? err.message : "Unable to delete notification.", "error");
     } finally {
@@ -244,7 +229,7 @@ export function NotificationsClient() {
         subtitle="Compose announcements and promo alerts for customers or admins."
         actions={
           <>
-            <button type="button" className="btn-secondary" onClick={() => void load(true)} disabled={loading}>
+            <button type="button" className="btn-secondary" onClick={() => void refetch()} disabled={loading}>
               <Icon name="refresh" className={loading ? "animate-spin" : undefined} />
               Refresh
             </button>
@@ -309,7 +294,7 @@ export function NotificationsClient() {
       </div>
 
       {error && !result ? (
-        <ErrorState message={error} onRetry={() => void load()} />
+        <ErrorState message={error} onRetry={() => void refetch()} />
       ) : (
         <div className="table-shell">
           <div className="overflow-x-auto">

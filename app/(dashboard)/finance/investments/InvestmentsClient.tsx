@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 
 import { ConfirmDialog, Modal } from "@/components/ui/Modal";
 import { Icon } from "@/components/ui/Icon";
@@ -13,8 +13,15 @@ import {
   TableLoading,
 } from "@/components/ui/Primitives";
 import { useToast } from "@/components/ui/Toast";
-import { apiFetch, buildQuery, downloadCsv, useDebouncedValue, usePageTitle } from "@/lib/api";
-import type { Investment, InvestmentListResponse } from "@/lib/types";
+import { downloadCsv, useDebouncedValue, usePageTitle } from "@/lib/api";
+import {
+  rtkErrorMessage,
+  useCreateInvestmentMutation,
+  useDeleteInvestmentMutation,
+  useGetInvestmentsQuery,
+  useUpdateInvestmentMutation,
+} from "@/lib/redux/api";
+import type { Investment } from "@/lib/types";
 import { cn, formatBDT, formatDate, formatInputDate, formatNumber, toCsv } from "@/lib/utils";
 
 const TYPES = ["capital", "equity", "loan", "other"] as const;
@@ -57,9 +64,21 @@ export function InvestmentsClient() {
   const [type, setType] = useState("all");
   const [page, setPage] = useState(1);
   const search = useDebouncedValue(searchInput.trim(), 350);
-  const [result, setResult] = useState<InvestmentListResponse | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const listArgs = useMemo(
+    () => ({
+      search: search || undefined,
+      status,
+      type,
+      page,
+      limit: 20,
+    }),
+    [search, status, type, page],
+  );
+  const { data: result, error: queryError, isFetching: loading, refetch } = useGetInvestmentsQuery(listArgs);
+  const error = queryError ? rtkErrorMessage(queryError, "Unable to load investments.") : null;
+  const [createInvestment] = useCreateInvestmentMutation();
+  const [updateInvestment] = useUpdateInvestmentMutation();
+  const [deleteInvestment] = useDeleteInvestmentMutation();
 
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<Investment | null>(null);
@@ -68,43 +87,15 @@ export function InvestmentsClient() {
   const [deleteTarget, setDeleteTarget] = useState<Investment | null>(null);
   const [deleting, setDeleting] = useState(false);
 
-  const load = useCallback(
-    async (silent = false) => {
-      if (!silent) setLoading(true);
-      setError(null);
-      try {
-        const data = await apiFetch<InvestmentListResponse>(
-          `/admin/finance/investments${buildQuery({
-            search: search || undefined,
-            status,
-            type,
-            page,
-            limit: 20,
-          })}`,
-        );
-        setResult(data);
-      } catch (err) {
-        setError(err instanceof Error ? err.message : "Unable to load investments.");
-      } finally {
-        setLoading(false);
-      }
-    },
-    [search, status, type, page],
-  );
-
-  useEffect(() => {
-    void load();
-  }, [load]);
-
   useEffect(() => {
     setPage(1);
   }, [search, status, type]);
 
   useEffect(() => {
-    const handler = () => void load(true);
+    const handler = () => void refetch();
     window.addEventListener("sgs:refresh", handler);
     return () => window.removeEventListener("sgs:refresh", handler);
-  }, [load]);
+  }, [refetch]);
 
   function openCreate() {
     setEditing(null);
@@ -152,28 +143,33 @@ export function InvestmentsClient() {
         return;
       }
     }
+    const payload = {
+      investorName: form.investorName.trim(),
+      amount,
+      investmentType: form.investmentType,
+      status: form.status,
+      expectedReturn,
+      investedAt: form.investedAt || undefined,
+      notes: form.notes.trim() || null,
+    };
+    const current = editing;
     setSaving(true);
+    setModalOpen(false);
     try {
-      const payload = {
-        investorName: form.investorName.trim(),
-        amount,
-        investmentType: form.investmentType,
-        status: form.status,
-        expectedReturn,
-        investedAt: form.investedAt || undefined,
-        notes: form.notes.trim() || null,
-      };
-      if (editing) {
-        await apiFetch(`/admin/finance/investments/${editing.id}`, { method: "PATCH", json: payload });
+      if (current) {
+        await updateInvestment({
+          id: current.id,
+          body: payload,
+          previous: current,
+          listArgs,
+        }).unwrap();
         toast("Investment updated.");
       } else {
-        await apiFetch("/admin/finance/investments", { method: "POST", json: payload });
+        await createInvestment({ body: payload, listArgs }).unwrap();
         toast("Investment recorded.");
       }
-      setModalOpen(false);
-      await load(true);
     } catch (err) {
-      toast(err instanceof Error ? err.message : "Unable to save the investment.", "error");
+      toast(rtkErrorMessage(err, "Unable to save the investment."), "error");
     } finally {
       setSaving(false);
     }
@@ -181,14 +177,14 @@ export function InvestmentsClient() {
 
   async function confirmDelete() {
     if (!deleteTarget) return;
+    const target = deleteTarget;
     setDeleting(true);
+    setDeleteTarget(null);
     try {
-      await apiFetch(`/admin/finance/investments/${deleteTarget.id}`, { method: "DELETE" });
+      await deleteInvestment({ id: target.id, investment: target, listArgs }).unwrap();
       toast("Investment deleted.");
-      setDeleteTarget(null);
-      await load(true);
     } catch (err) {
-      toast(err instanceof Error ? err.message : "Unable to delete the investment.", "error");
+      toast(rtkErrorMessage(err, "Unable to delete the investment."), "error");
     } finally {
       setDeleting(false);
     }
@@ -229,7 +225,7 @@ export function InvestmentsClient() {
         subtitle="Capital put into the business by investors and its current status."
         actions={
           <>
-            <button type="button" className="btn-secondary" onClick={() => void load(true)} disabled={loading}>
+            <button type="button" className="btn-secondary" onClick={() => void refetch()} disabled={loading}>
               <Icon name="refresh" className={loading ? "animate-spin" : undefined} />
               Refresh
             </button>
@@ -279,7 +275,7 @@ export function InvestmentsClient() {
       </div>
 
       {error && !result ? (
-        <ErrorState message={error} onRetry={() => void load()} />
+        <ErrorState message={error} onRetry={() => void refetch()} />
       ) : (
         <div className="table-shell">
           <div className="overflow-x-auto">

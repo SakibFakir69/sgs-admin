@@ -4,7 +4,7 @@ Operations, finance and customer-care console for Seven Game Shop.
 
 - **Framework:** Next.js 16 (App Router, Cache Components, Turbopack) + React 19 + Tailwind CSS v4.
 - **Auth:** Supabase Auth (email/password + Google OAuth) with server-side session cookies.
-- **Data:** every screen calls the existing NestJS API in `../server`. This app has **no** data API routes of its own — only `/auth/callback` to finish OAuth sign-in.
+- **Data:** every screen calls the existing NestJS API in `../server`; core lists and mutations use Redux Toolkit Query (caching, request deduping, polling and optimistic fast-add). This app has **no** data API routes of its own — only `/auth/callback` to finish OAuth sign-in.
 - **Access:** only active, non-deleted accounts with the `admin` or `super_admin` role can enter. Everyone else is signed out and redirected to `/login`.
 
 ## Pages
@@ -150,6 +150,7 @@ Restart the API after changing it. Requests without an `Origin` header (curl, se
 ## 6. API contract notes
 
 - All requests send `Authorization: Bearer <supabase-access-token>`; `lib/api.ts` attaches it and signs the user out on `401`.
+- RTK Query (`lib/redux/api.ts`) wraps `apiFetch` as its base query. List queries cache/dedupe requests; purchases, expenses and investments add/update/delete optimistically so new rows appear instantly and roll back if the API rejects them.
 - Base URL comes from `NEXT_PUBLIC_API_URL`.
 - Money is BDT. Server responses use snake_case; finance/settings endpoints accept camelCase payloads.
 - `GET /users/me` is the gate: it returns the caller's role and name, and the dashboard layout rejects anything that is not `admin`/`super_admin`.
@@ -168,6 +169,7 @@ components/
   ui/                   Icon, Modal, Primitives, Charts, Toast
 lib/
   api.ts                apiFetch, query builder, hooks, CSV helpers
+  redux/                RTK Query API + Redux store
   types.ts              shared response models
   supabase/             browser/server clients and middleware proxy
 proxy.ts                session refresh + route guard

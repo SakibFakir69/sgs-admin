@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 
 import { ConfirmDialog, Modal } from "@/components/ui/Modal";
 import { Icon } from "@/components/ui/Icon";
@@ -13,8 +13,15 @@ import {
   TableLoading,
 } from "@/components/ui/Primitives";
 import { useToast } from "@/components/ui/Toast";
-import { apiFetch, buildQuery, downloadCsv, useDebouncedValue, usePageTitle } from "@/lib/api";
-import type { Purchase, PurchaseListResponse } from "@/lib/types";
+import { downloadCsv, useDebouncedValue, usePageTitle } from "@/lib/api";
+import {
+  rtkErrorMessage,
+  useCreatePurchaseMutation,
+  useDeletePurchaseMutation,
+  useGetPurchasesQuery,
+  useUpdatePurchaseMutation,
+} from "@/lib/redux/api";
+import type { Purchase } from "@/lib/types";
 import { formatBDT, formatDate, formatInputDate, formatNumber, toCsv } from "@/lib/utils";
 
 const SUPPLIER_SUGGESTIONS = ["Shell", "UniPin", "Mobily", "Razer Gold", "Other"];
@@ -48,9 +55,21 @@ export function PurchasesClient() {
   const [to, setTo] = useState("");
   const [page, setPage] = useState(1);
   const search = useDebouncedValue(searchInput.trim(), 350);
-  const [result, setResult] = useState<PurchaseListResponse | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const listArgs = useMemo(
+    () => ({
+      search: search || undefined,
+      from: from || undefined,
+      to: to || undefined,
+      page,
+      limit: 20,
+    }),
+    [search, from, to, page],
+  );
+  const { data: result, error: queryError, isFetching: loading, refetch } = useGetPurchasesQuery(listArgs);
+  const error = queryError ? rtkErrorMessage(queryError, "Unable to load purchases.") : null;
+  const [createPurchase] = useCreatePurchaseMutation();
+  const [updatePurchase] = useUpdatePurchaseMutation();
+  const [deletePurchase] = useDeletePurchaseMutation();
 
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<Purchase | null>(null);
@@ -59,43 +78,15 @@ export function PurchasesClient() {
   const [deleteTarget, setDeleteTarget] = useState<Purchase | null>(null);
   const [deleting, setDeleting] = useState(false);
 
-  const load = useCallback(
-    async (silent = false) => {
-      if (!silent) setLoading(true);
-      setError(null);
-      try {
-        const data = await apiFetch<PurchaseListResponse>(
-          `/admin/finance/purchases${buildQuery({
-            search: search || undefined,
-            from: from || undefined,
-            to: to || undefined,
-            page,
-            limit: 20,
-          })}`,
-        );
-        setResult(data);
-      } catch (err) {
-        setError(err instanceof Error ? err.message : "Unable to load purchases.");
-      } finally {
-        setLoading(false);
-      }
-    },
-    [search, from, to, page],
-  );
-
-  useEffect(() => {
-    void load();
-  }, [load]);
-
   useEffect(() => {
     setPage(1);
   }, [search, from, to]);
 
   useEffect(() => {
-    const handler = () => void load(true);
+    const handler = () => void refetch();
     window.addEventListener("sgs:refresh", handler);
     return () => window.removeEventListener("sgs:refresh", handler);
-  }, [load]);
+  }, [refetch]);
 
   function updateForm<K extends keyof PurchaseFormState>(key: K, value: PurchaseFormState[K]) {
     setForm((prev) => ({ ...prev, [key]: value }));
@@ -138,30 +129,32 @@ export function PurchasesClient() {
       return;
     }
 
+    const payload = {
+      supplier,
+      amount,
+      cost,
+      reference: form.reference.trim() || null,
+      note: form.note.trim() || null,
+      purchasedAt: form.purchasedAt || undefined,
+    };
+    const current = editing;
     setSaving(true);
+    setModalOpen(false);
     try {
-      const payload = {
-        supplier,
-        amount,
-        cost,
-        reference: form.reference.trim() || null,
-        note: form.note.trim() || null,
-        purchasedAt: form.purchasedAt || undefined,
-      };
-      if (editing) {
-        await apiFetch(`/admin/finance/purchases/${editing.id}`, {
-          method: "PATCH",
-          json: payload,
-        });
+      if (current) {
+        await updatePurchase({
+          id: current.id,
+          body: payload,
+          previous: current,
+          listArgs,
+        }).unwrap();
         toast("Purchase updated.");
       } else {
-        await apiFetch("/admin/finance/purchases", { method: "POST", json: payload });
+        await createPurchase({ body: payload, listArgs }).unwrap();
         toast("Purchase recorded.");
       }
-      setModalOpen(false);
-      await load(true);
     } catch (err) {
-      toast(err instanceof Error ? err.message : "Unable to save the purchase.", "error");
+      toast(rtkErrorMessage(err, "Unable to save the purchase."), "error");
     } finally {
       setSaving(false);
     }
@@ -169,14 +162,14 @@ export function PurchasesClient() {
 
   async function confirmDelete() {
     if (!deleteTarget) return;
+    const target = deleteTarget;
     setDeleting(true);
+    setDeleteTarget(null);
     try {
-      await apiFetch(`/admin/finance/purchases/${deleteTarget.id}`, { method: "DELETE" });
+      await deletePurchase({ id: target.id, purchase: target, listArgs }).unwrap();
       toast("Purchase deleted.");
-      setDeleteTarget(null);
-      await load(true);
     } catch (err) {
-      toast(err instanceof Error ? err.message : "Unable to delete the purchase.", "error");
+      toast(rtkErrorMessage(err, "Unable to delete the purchase."), "error");
     } finally {
       setDeleting(false);
     }
@@ -215,7 +208,7 @@ export function PurchasesClient() {
         subtitle="History of what you bought from suppliers such as Shell or UniPin."
         actions={
           <>
-            <button type="button" className="btn-secondary" onClick={() => void load(true)} disabled={loading}>
+            <button type="button" className="btn-secondary" onClick={() => void refetch()} disabled={loading}>
               <Icon name="refresh" className={loading ? "animate-spin" : undefined} />
               Refresh
             </button>
@@ -255,7 +248,7 @@ export function PurchasesClient() {
       </div>
 
       {error && !result ? (
-        <ErrorState message={error} onRetry={() => void load()} />
+        <ErrorState message={error} onRetry={() => void refetch()} />
       ) : (
         <div className="table-shell">
           <div className="overflow-x-auto">

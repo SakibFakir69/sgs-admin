@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { useSearchParams } from "next/navigation";
 
 import { ConfirmDialog, Modal } from "@/components/ui/Modal";
@@ -13,8 +13,9 @@ import {
   TableLoading,
 } from "@/components/ui/Primitives";
 import { useToast } from "@/components/ui/Toast";
-import { apiFetch, buildQuery, useDebouncedValue, usePageTitle, useSearchParamState } from "@/lib/api";
-import type { Game, Package, Paginated } from "@/lib/types";
+import { apiFetch, useDebouncedValue, usePageTitle, useSearchParamState } from "@/lib/api";
+import { rtkErrorMessage, useGetGamesQuery, useGetPackagesQuery } from "@/lib/redux/api";
+import type { Package } from "@/lib/types";
 import { cn, formatBDT } from "@/lib/utils";
 
 interface PackageFormState {
@@ -48,10 +49,8 @@ export function PackagesClient() {
   const { toast } = useToast();
   usePageTitle("Packages");
 
-  const [games, setGames] = useState<Game[]>([]);
-  const [result, setResult] = useState<Paginated<Package> | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const { data: gamesData } = useGetGamesQuery();
+  const games = gamesData ?? [];
 
   const [gameFilter, setGameFilter] = useState("");
   const [activeFilter, setActiveFilter] = useState("");
@@ -67,49 +66,30 @@ export function PackagesClient() {
   const [deleteTarget, setDeleteTarget] = useState<Package | null>(null);
   const [deleting, setDeleting] = useState(false);
 
-  useEffect(() => {
-    apiFetch<Game[]>("/admin/games")
-      .then((data) => setGames(data ?? []))
-      .catch(() => undefined);
-  }, []);
-
-  const load = useCallback(
-    async (silent = false) => {
-      if (!silent) setLoading(true);
-      setError(null);
-      try {
-        const data = await apiFetch<Paginated<Package>>(
-          `/admin/packages${buildQuery({
-            gameId: gameFilter || undefined,
-            isActive: activeFilter || undefined,
-            search: search || undefined,
-            page,
-            limit: 20,
-          })}`,
-        );
-        setResult(data);
-      } catch (err) {
-        setError(err instanceof Error ? err.message : "Unable to load packages.");
-      } finally {
-        setLoading(false);
-      }
-    },
+  const listArgs = useMemo(
+    () => ({
+      gameId: gameFilter || undefined,
+      isActive: activeFilter || undefined,
+      search: search || undefined,
+      page,
+      limit: 20,
+    }),
     [gameFilter, activeFilter, search, page],
   );
-
-  useEffect(() => {
-    void load();
-  }, [load]);
+  const { data: result, error: queryError, isFetching: loading, refetch } = useGetPackagesQuery(listArgs, {
+    refetchOnMountOrArgChange: true,
+  });
+  const error = queryError ? rtkErrorMessage(queryError, "Unable to load packages.") : null;
 
   useEffect(() => {
     setPage(1);
   }, [gameFilter, activeFilter, search]);
 
   useEffect(() => {
-    const handler = () => void load(true);
+    const handler = () => void refetch();
     window.addEventListener("sgs:refresh", handler);
     return () => window.removeEventListener("sgs:refresh", handler);
-  }, [load]);
+  }, [refetch]);
 
   useEffect(() => {
     if (searchParams.get("new") === "1") openCreate();
@@ -203,7 +183,7 @@ export function PackagesClient() {
         toast("Package created.");
       }
       setModalOpen(false);
-      await load(true);
+      await refetch();
     } catch (err) {
       toast(err instanceof Error ? err.message : "Unable to save package.", "error");
     } finally {
@@ -219,7 +199,7 @@ export function PackagesClient() {
         json: {},
       });
       toast(pkg.is_active ? "Package deactivated." : "Package activated.");
-      await load(true);
+      await refetch();
     } catch (err) {
       toast(err instanceof Error ? err.message : "Unable to update package.", "error");
     } finally {
@@ -234,7 +214,7 @@ export function PackagesClient() {
       await apiFetch(`/admin/packages/${deleteTarget.id}`, { method: "DELETE" });
       toast("Package deleted.");
       setDeleteTarget(null);
-      await load(true);
+      await refetch();
     } catch (err) {
       toast(err instanceof Error ? err.message : "Unable to delete package.", "error");
     } finally {
@@ -251,7 +231,7 @@ export function PackagesClient() {
         subtitle="Top-up packages, selling prices and supplier cost."
         actions={
           <>
-            <button type="button" className="btn-secondary" onClick={() => void load(true)} disabled={loading}>
+            <button type="button" className="btn-secondary" onClick={() => void refetch()} disabled={loading}>
               <Icon name="refresh" className={loading ? "animate-spin" : undefined} />
               Refresh
             </button>
@@ -318,7 +298,7 @@ export function PackagesClient() {
       </div>
 
       {error && !result ? (
-        <ErrorState message={error} onRetry={() => void load()} />
+        <ErrorState message={error} onRetry={() => void refetch()} />
       ) : (
         <div className="table-shell">
           <div className="overflow-x-auto">

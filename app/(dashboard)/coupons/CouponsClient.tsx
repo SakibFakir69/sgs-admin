@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 
 import { ConfirmDialog, Modal } from "@/components/ui/Modal";
 import { Icon } from "@/components/ui/Icon";
@@ -13,8 +13,9 @@ import {
   TableLoading,
 } from "@/components/ui/Primitives";
 import { useToast } from "@/components/ui/Toast";
-import { apiFetch, buildQuery, useDebouncedValue, usePageTitle, useSearchParamState } from "@/lib/api";
-import type { Coupon, CouponListResponse } from "@/lib/types";
+import { apiFetch, useDebouncedValue, usePageTitle, useSearchParamState } from "@/lib/api";
+import { rtkErrorMessage, useGetCouponsQuery } from "@/lib/redux/api";
+import type { Coupon } from "@/lib/types";
 import { cn, formatBDT, formatDateTime, formatInputDate, formatNumber } from "@/lib/utils";
 
 const STATUS_TABS = [
@@ -62,9 +63,19 @@ export function CouponsClient() {
   const [searchInput, setSearchInput] = useSearchParamState("search");
   const [page, setPage] = useState(1);
   const search = useDebouncedValue(searchInput.trim(), 350);
-  const [result, setResult] = useState<CouponListResponse | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const listArgs = useMemo(
+    () => ({
+      search: search || undefined,
+      status,
+      page,
+      limit: 20,
+    }),
+    [search, status, page],
+  );
+  const { data: result, error: queryError, isFetching: loading, refetch } = useGetCouponsQuery(listArgs, {
+    refetchOnMountOrArgChange: true,
+  });
+  const error = queryError ? rtkErrorMessage(queryError, "Unable to load coupons.") : null;
 
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<Coupon | null>(null);
@@ -74,42 +85,15 @@ export function CouponsClient() {
   const [deleteTarget, setDeleteTarget] = useState<Coupon | null>(null);
   const [deleting, setDeleting] = useState(false);
 
-  const load = useCallback(
-    async (silent = false) => {
-      if (!silent) setLoading(true);
-      setError(null);
-      try {
-        const data = await apiFetch<CouponListResponse>(
-          `/admin/coupons${buildQuery({
-            search: search || undefined,
-            status,
-            page,
-            limit: 20,
-          })}`,
-        );
-        setResult(data);
-      } catch (err) {
-        setError(err instanceof Error ? err.message : "Unable to load coupons.");
-      } finally {
-        setLoading(false);
-      }
-    },
-    [search, status, page],
-  );
-
-  useEffect(() => {
-    void load();
-  }, [load]);
-
   useEffect(() => {
     setPage(1);
   }, [search, status]);
 
   useEffect(() => {
-    const handler = () => void load(true);
+    const handler = () => void refetch();
     window.addEventListener("sgs:refresh", handler);
     return () => window.removeEventListener("sgs:refresh", handler);
-  }, [load]);
+  }, [refetch]);
 
   function openCreate() {
     setEditing(null);
@@ -193,7 +177,7 @@ export function CouponsClient() {
         toast("Coupon created.");
       }
       setModalOpen(false);
-      await load(true);
+      await refetch();
     } catch (err) {
       toast(err instanceof Error ? err.message : "Unable to save coupon.", "error");
     } finally {
@@ -207,7 +191,7 @@ export function CouponsClient() {
       const next = coupon.status === "active" ? "disabled" : "active";
       await apiFetch(`/admin/coupons/${coupon.id}`, { method: "PATCH", json: { status: next } });
       toast(next === "active" ? "Coupon activated." : "Coupon disabled.");
-      await load(true);
+      await refetch();
     } catch (err) {
       toast(err instanceof Error ? err.message : "Unable to update coupon.", "error");
     } finally {
@@ -222,7 +206,7 @@ export function CouponsClient() {
       await apiFetch(`/admin/coupons/${deleteTarget.id}`, { method: "DELETE" });
       toast("Coupon deleted.");
       setDeleteTarget(null);
-      await load(true);
+      await refetch();
     } catch (err) {
       toast(err instanceof Error ? err.message : "Unable to delete coupon.", "error");
     } finally {
@@ -240,7 +224,7 @@ export function CouponsClient() {
         subtitle="Create discount codes, control usage caps and schedule expiry dates."
         actions={
           <>
-            <button type="button" className="btn-secondary" onClick={() => void load(true)} disabled={loading}>
+            <button type="button" className="btn-secondary" onClick={() => void refetch()} disabled={loading}>
               <Icon name="refresh" className={loading ? "animate-spin" : undefined} />
               Refresh
             </button>
@@ -292,7 +276,7 @@ export function CouponsClient() {
       </div>
 
       {error && !result ? (
-        <ErrorState message={error} onRetry={() => void load()} />
+        <ErrorState message={error} onRetry={() => void refetch()} />
       ) : (
         <div className="table-shell">
           <div className="overflow-x-auto">

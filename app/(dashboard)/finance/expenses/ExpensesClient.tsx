@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 
 import { ConfirmDialog, Modal } from "@/components/ui/Modal";
 import { Icon } from "@/components/ui/Icon";
@@ -13,8 +13,15 @@ import {
   TableLoading,
 } from "@/components/ui/Primitives";
 import { useToast } from "@/components/ui/Toast";
-import { apiFetch, buildQuery, downloadCsv, useDebouncedValue, usePageTitle } from "@/lib/api";
-import type { Expense, ExpenseListResponse } from "@/lib/types";
+import { downloadCsv, useDebouncedValue, usePageTitle } from "@/lib/api";
+import {
+  rtkErrorMessage,
+  useCreateExpenseMutation,
+  useDeleteExpenseMutation,
+  useGetExpensesQuery,
+  useUpdateExpenseMutation,
+} from "@/lib/redux/api";
+import type { Expense } from "@/lib/types";
 import { formatBDT, formatDate, formatInputDate, formatNumber, toCsv } from "@/lib/utils";
 
 const CATEGORIES = [
@@ -64,9 +71,22 @@ export function ExpensesClient() {
   const [to, setTo] = useState("");
   const [page, setPage] = useState(1);
   const search = useDebouncedValue(searchInput.trim(), 350);
-  const [result, setResult] = useState<ExpenseListResponse | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const listArgs = useMemo(
+    () => ({
+      search: search || undefined,
+      category,
+      from: from || undefined,
+      to: to || undefined,
+      page,
+      limit: 20,
+    }),
+    [search, category, from, to, page],
+  );
+  const { data: result, error: queryError, isFetching: loading, refetch } = useGetExpensesQuery(listArgs);
+  const error = queryError ? rtkErrorMessage(queryError, "Unable to load expenses.") : null;
+  const [createExpense] = useCreateExpenseMutation();
+  const [updateExpense] = useUpdateExpenseMutation();
+  const [deleteExpense] = useDeleteExpenseMutation();
 
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<Expense | null>(null);
@@ -75,44 +95,15 @@ export function ExpensesClient() {
   const [deleteTarget, setDeleteTarget] = useState<Expense | null>(null);
   const [deleting, setDeleting] = useState(false);
 
-  const load = useCallback(
-    async (silent = false) => {
-      if (!silent) setLoading(true);
-      setError(null);
-      try {
-        const data = await apiFetch<ExpenseListResponse>(
-          `/admin/finance/expenses${buildQuery({
-            search: search || undefined,
-            category,
-            from: from || undefined,
-            to: to || undefined,
-            page,
-            limit: 20,
-          })}`,
-        );
-        setResult(data);
-      } catch (err) {
-        setError(err instanceof Error ? err.message : "Unable to load expenses.");
-      } finally {
-        setLoading(false);
-      }
-    },
-    [search, category, from, to, page],
-  );
-
-  useEffect(() => {
-    void load();
-  }, [load]);
-
   useEffect(() => {
     setPage(1);
   }, [search, category, from, to]);
 
   useEffect(() => {
-    const handler = () => void load(true);
+    const handler = () => void refetch();
     window.addEventListener("sgs:refresh", handler);
     return () => window.removeEventListener("sgs:refresh", handler);
-  }, [load]);
+  }, [refetch]);
 
   function openCreate() {
     setEditing(null);
@@ -150,29 +141,34 @@ export function ExpensesClient() {
       toast("Expense amount must be greater than zero.", "error");
       return;
     }
+    const payload = {
+      title: form.title.trim(),
+      category: form.category,
+      amount,
+      paymentMethod: form.paymentMethod.trim() || null,
+      vendor: form.vendor.trim() || null,
+      reference: form.reference.trim() || null,
+      expenseDate: form.expenseDate || undefined,
+      notes: form.notes.trim() || null,
+    };
+    const current = editing;
     setSaving(true);
+    setModalOpen(false);
     try {
-      const payload = {
-        title: form.title.trim(),
-        category: form.category,
-        amount,
-        paymentMethod: form.paymentMethod.trim() || null,
-        vendor: form.vendor.trim() || null,
-        reference: form.reference.trim() || null,
-        expenseDate: form.expenseDate || undefined,
-        notes: form.notes.trim() || null,
-      };
-      if (editing) {
-        await apiFetch(`/admin/finance/expenses/${editing.id}`, { method: "PATCH", json: payload });
+      if (current) {
+        await updateExpense({
+          id: current.id,
+          body: payload,
+          previous: current,
+          listArgs,
+        }).unwrap();
         toast("Expense updated.");
       } else {
-        await apiFetch("/admin/finance/expenses", { method: "POST", json: payload });
+        await createExpense({ body: payload, listArgs }).unwrap();
         toast("Expense recorded.");
       }
-      setModalOpen(false);
-      await load(true);
     } catch (err) {
-      toast(err instanceof Error ? err.message : "Unable to save the expense.", "error");
+      toast(rtkErrorMessage(err, "Unable to save the expense."), "error");
     } finally {
       setSaving(false);
     }
@@ -180,14 +176,14 @@ export function ExpensesClient() {
 
   async function confirmDelete() {
     if (!deleteTarget) return;
+    const target = deleteTarget;
     setDeleting(true);
+    setDeleteTarget(null);
     try {
-      await apiFetch(`/admin/finance/expenses/${deleteTarget.id}`, { method: "DELETE" });
+      await deleteExpense({ id: target.id, expense: target, listArgs }).unwrap();
       toast("Expense deleted.");
-      setDeleteTarget(null);
-      await load(true);
     } catch (err) {
-      toast(err instanceof Error ? err.message : "Unable to delete the expense.", "error");
+      toast(rtkErrorMessage(err, "Unable to delete the expense."), "error");
     } finally {
       setDeleting(false);
     }
@@ -231,7 +227,7 @@ export function ExpensesClient() {
         subtitle="Track operating costs so profit & loss reflects the real business."
         actions={
           <>
-            <button type="button" className="btn-secondary" onClick={() => void load(true)} disabled={loading}>
+            <button type="button" className="btn-secondary" onClick={() => void refetch()} disabled={loading}>
               <Icon name="refresh" className={loading ? "animate-spin" : undefined} />
               Refresh
             </button>
@@ -277,7 +273,7 @@ export function ExpensesClient() {
       </div>
 
       {error && !result ? (
-        <ErrorState message={error} onRetry={() => void load()} />
+        <ErrorState message={error} onRetry={() => void refetch()} />
       ) : (
         <div className="table-shell">
           <div className="overflow-x-auto">

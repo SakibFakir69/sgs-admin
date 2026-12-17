@@ -1,5 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Geist_Mono, Inter } from "next/font/google";
+
+import { ReduxProvider } from "@/components/providers/ReduxProvider";
 import "./globals.css";
 
 const inter = Inter({
@@ -31,7 +33,9 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" className={`${inter.variable} ${geistMono.variable} h-full antialiased`}>
-      <body className="min-h-full">{children}</body>
+      <body className="min-h-full">
+        <ReduxProvider>{children}</ReduxProvider>
+      </body>
     </html>
   );
 }
