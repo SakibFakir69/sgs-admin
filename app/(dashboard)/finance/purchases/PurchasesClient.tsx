@@ -22,6 +22,7 @@ const SUPPLIER_SUGGESTIONS = ["Shell", "UniPin", "Mobily", "Razer Gold", "Other"
 interface PurchaseFormState {
   supplier: string;
   amount: string;
+  cost: string;
   reference: string;
   purchasedAt: string;
   note: string;
@@ -31,6 +32,7 @@ function emptyForm(): PurchaseFormState {
   return {
     supplier: "",
     amount: "",
+    cost: "",
     reference: "",
     purchasedAt: formatInputDate(new Date().toISOString()),
     note: "",
@@ -110,6 +112,7 @@ export function PurchasesClient() {
     setForm({
       supplier: purchase.supplier,
       amount: String(purchase.amount),
+      cost: String(purchase.cost),
       reference: purchase.reference ?? "",
       purchasedAt: formatInputDate(purchase.purchased_at),
       note: purchase.note ?? "",
@@ -121,6 +124,7 @@ export function PurchasesClient() {
     event.preventDefault();
     const supplier = form.supplier.trim();
     const amount = Number(form.amount);
+    const cost = Number(form.cost);
     if (supplier.length < 2) {
       toast("Enter the supplier name (e.g. Shell or UniPin).", "error");
       return;
@@ -129,12 +133,17 @@ export function PurchasesClient() {
       toast("Amount must be greater than zero.", "error");
       return;
     }
+    if (!Number.isFinite(cost) || cost <= 0) {
+      toast("Cost must be greater than zero.", "error");
+      return;
+    }
 
     setSaving(true);
     try {
       const payload = {
         supplier,
         amount,
+        cost,
         reference: form.reference.trim() || null,
         note: form.note.trim() || null,
         purchasedAt: form.purchasedAt || undefined,
@@ -179,6 +188,7 @@ export function PurchasesClient() {
       result.data.map((row) => ({
         supplier: row.supplier,
         amount: row.amount,
+        cost: row.cost,
         reference: row.reference ?? "",
         purchasedAt: row.purchased_at,
         note: row.note ?? "",
@@ -186,6 +196,7 @@ export function PurchasesClient() {
       [
         { key: "supplier", label: "Supplier" },
         { key: "amount", label: "Amount" },
+        { key: "cost", label: "Cost" },
         { key: "reference", label: "Reference" },
         { key: "purchasedAt", label: "Purchased at" },
         { key: "note", label: "Note" },
@@ -255,16 +266,17 @@ export function PurchasesClient() {
                   <th>Reference</th>
                   <th>Note</th>
                   <th className="text-right">Amount</th>
+                  <th className="text-right">Cost</th>
                   <th>Purchased</th>
                   <th />
                 </tr>
               </thead>
               <tbody>
                 {loading && !result ? (
-                  <TableLoading cols={6} rows={6} />
+                  <TableLoading cols={7} rows={6} />
                 ) : purchases.length === 0 ? (
                   <tr>
-                    <td colSpan={6}>
+                    <td colSpan={7}>
                       <EmptyState
                         icon="add_shopping_cart"
                         title="No purchases found"
@@ -288,8 +300,11 @@ export function PurchasesClient() {
                       <td className="max-w-[280px] truncate text-secondary-text" title={purchase.note ?? undefined}>
                         {purchase.note || "—"}
                       </td>
-                      <td className="text-right tabular-nums font-label text-label-md text-primary-text whitespace-nowrap">
+                      <td className="text-right tabular-nums text-secondary-text whitespace-nowrap">
                         {formatBDT(purchase.amount)}
+                      </td>
+                      <td className="text-right tabular-nums font-label text-label-md text-primary-text whitespace-nowrap">
+                        {formatBDT(purchase.cost)}
                       </td>
                       <td className="whitespace-nowrap text-secondary-text">{formatDate(purchase.purchased_at)}</td>
                       <td>
@@ -337,7 +352,7 @@ export function PurchasesClient() {
         open={modalOpen}
         onClose={() => (saving ? undefined : setModalOpen(false))}
         title={editing ? "Edit purchase" : "New purchase"}
-        description="Log money spent buying stock or top-ups from a supplier."
+        description="Log the amount bought from a supplier and what it cost."
         size="lg"
         footer={
           <>
@@ -351,7 +366,7 @@ export function PurchasesClient() {
         }
       >
         <form id="purchase-form" className="flex flex-col gap-md" onSubmit={handleSubmit}>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-md">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-md">
             <div>
               <label className="field-label" htmlFor="purchase-supplier">Supplier</label>
               <input
@@ -371,7 +386,7 @@ export function PurchasesClient() {
               </datalist>
             </div>
             <div>
-              <label className="field-label" htmlFor="purchase-amount">Amount (৳)</label>
+              <label className="field-label" htmlFor="purchase-amount">Amount</label>
               <input
                 id="purchase-amount"
                 type="number"
@@ -380,6 +395,20 @@ export function PurchasesClient() {
                 className="input"
                 value={form.amount}
                 onChange={(event) => updateForm("amount", event.target.value)}
+                placeholder="0.00"
+                required
+              />
+            </div>
+            <div>
+              <label className="field-label" htmlFor="purchase-cost">Cost (৳)</label>
+              <input
+                id="purchase-cost"
+                type="number"
+                min={0.01}
+                step="0.01"
+                className="input"
+                value={form.cost}
+                onChange={(event) => updateForm("cost", event.target.value)}
                 placeholder="0.00"
                 required
               />
@@ -429,7 +458,7 @@ export function PurchasesClient() {
         title="Delete purchase?"
         message={
           deleteTarget
-            ? `${deleteTarget.supplier} · ${formatBDT(deleteTarget.amount)} on ${formatDate(deleteTarget.purchased_at)} will be permanently deleted.`
+            ? `${deleteTarget.supplier} · Amount ${formatBDT(deleteTarget.amount)} · Cost ${formatBDT(deleteTarget.cost)} on ${formatDate(deleteTarget.purchased_at)} will be permanently deleted.`
             : ""
         }
         confirmLabel="Delete purchase"

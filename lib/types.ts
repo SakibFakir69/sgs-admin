@@ -244,6 +244,7 @@ export interface Purchase {
   id: string;
   supplier: string;
   amount: number;
+  cost: number;
   reference: string | null;
   note: string | null;
   purchased_at: string;
