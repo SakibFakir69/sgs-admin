@@ -172,8 +172,8 @@ export function LoginForm() {
             Run the storefront with clarity and control.
           </h1>
           <p className="mt-md font-body text-body-lg text-secondary-text">
-            Orders, payments, inventory, finance, and customer care — all in one operations console
-            for admins and super admins.
+            Orders, payments, supplier purchases, finance, and customer care — all in one operations
+            console for admins and super admins.
           </p>
           <div className="mt-xl grid grid-cols-3 gap-sm">
             {[

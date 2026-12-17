@@ -49,6 +49,7 @@ These are public browser values. Never put the service-role key in this app. In 
    - `20261216070000_super_admin_role.sql` — allows the `super_admin` value in the `users.role` check constraint.
    - `20261216080000_simple_purchases.sql` — `purchases` supplier ledger (supplier, amount, reference, note, date).
    - `20261216090000_remove_pin_inventory.sql` — drops PIN stock tables and PIN allocation columns.
+   - `20261216100000_drop_low_stock_threshold.sql` — drops the PIN-only low stock threshold setting.
 
    If `db.<project-ref>.supabase.co` does not resolve from your network, use the pooler host (`aws-1-<region>.pooler.supabase.com:6543`) with user `postgres.<project-ref>`.
 

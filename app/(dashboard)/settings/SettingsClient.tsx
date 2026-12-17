@@ -21,7 +21,6 @@ interface SettingsFormState {
   currency: string;
   timezone: string;
   orderPrefix: string;
-  lowStockThreshold: string;
   maintenanceMode: boolean;
   maintenanceMessage: string;
   emailNotifications: boolean;
@@ -37,7 +36,6 @@ function toForm(settings: AdminSettings): SettingsFormState {
     currency: settings.currency ?? "BDT",
     timezone: settings.timezone ?? "Asia/Dhaka",
     orderPrefix: settings.order_prefix ?? "SGS",
-    lowStockThreshold: String(settings.low_stock_threshold ?? 5),
     maintenanceMode: Boolean(settings.maintenance_mode),
     maintenanceMessage: settings.maintenance_message ?? "",
     emailNotifications: Boolean(settings.email_notifications),
@@ -105,12 +103,6 @@ export function SettingsClient() {
       toast("Order prefix must be 2–10 letters or numbers.", "error");
       return;
     }
-    const threshold = Math.trunc(Number(form.lowStockThreshold));
-    if (!Number.isFinite(threshold) || threshold < 0 || threshold > 100000) {
-      toast("Low stock threshold must be between 0 and 100000.", "error");
-      return;
-    }
-
     const payload: AdminSettingsUpdatePayload = {
       siteName: form.siteName.trim(),
       supportEmail: form.supportEmail.trim() || null,
@@ -118,7 +110,6 @@ export function SettingsClient() {
       currency: form.currency.trim().toUpperCase(),
       timezone: form.timezone.trim() || "Asia/Dhaka",
       orderPrefix: form.orderPrefix.trim().toUpperCase(),
-      lowStockThreshold: threshold,
       maintenanceMode: form.maintenanceMode,
       maintenanceMessage: form.maintenanceMessage.trim() || null,
       emailNotifications: form.emailNotifications,
@@ -147,7 +138,7 @@ export function SettingsClient() {
     <div className="flex flex-col gap-lg lg:gap-xl">
       <PageHeader
         title="Settings"
-        subtitle="Storefront identity, order numbering, stock thresholds and notification defaults."
+        subtitle="Storefront identity, order numbering and notification defaults."
         actions={
           <button type="button" className="btn-secondary" onClick={() => void load(true)} disabled={loading}>
             <Icon name="refresh" className={loading ? "animate-spin" : undefined} />
@@ -251,25 +242,9 @@ export function SettingsClient() {
         <section className="card card-pad flex flex-col gap-md">
           <div>
             <h2 className="section-title">Operations</h2>
-            <p className="section-subtitle">Stock alerts and maintenance mode for the storefront.</p>
+            <p className="section-subtitle">Maintenance mode and storefront availability.</p>
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-md">
-            <div>
-              <label className="field-label" htmlFor="settings-low-stock">Low stock threshold</label>
-              <input
-                id="settings-low-stock"
-                type="number"
-                min={0}
-                max={100000}
-                className="input"
-                value={form.lowStockThreshold}
-                onChange={(event) => update("lowStockThreshold", event.target.value)}
-                disabled={!canEdit}
-              />
-              <p className="mt-xs font-body text-body-sm text-secondary-text">
-                Warn when available PIN stock falls below this number.
-              </p>
-            </div>
+          <div className="grid grid-cols-1 gap-md">
             <div className="flex flex-col justify-center gap-sm rounded border border-border bg-midnight-ink p-md">
               <label className="flex items-center gap-sm font-body text-body-sm text-primary-text cursor-pointer">
                 <input

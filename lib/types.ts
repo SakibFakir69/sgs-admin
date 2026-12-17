@@ -207,7 +207,6 @@ export interface AdminSettings {
   currency: string;
   timezone: string;
   order_prefix: string;
-  low_stock_threshold: number;
   maintenance_mode: boolean;
   maintenance_message: string | null;
   email_notifications: boolean;
@@ -568,7 +567,6 @@ export interface AdminSettingsUpdatePayload {
   currency?: string;
   timezone?: string;
   orderPrefix?: string;
-  lowStockThreshold?: number;
   maintenanceMode?: boolean;
   maintenanceMessage?: string | null;
   emailNotifications?: boolean;
