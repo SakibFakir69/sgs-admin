@@ -28,7 +28,6 @@ interface PackageFormState {
   packageIdentifier: string;
   isActive: boolean;
   displayOrder: string;
-  requiresPin: boolean;
 }
 
 const EMPTY_FORM: PackageFormState = {
@@ -42,7 +41,6 @@ const EMPTY_FORM: PackageFormState = {
   packageIdentifier: "",
   isActive: true,
   displayOrder: "0",
-  requiresPin: false,
 };
 
 export function PackagesClient() {
@@ -141,7 +139,6 @@ export function PackagesClient() {
       packageIdentifier: pkg.package_identifier ?? "",
       isActive: pkg.is_active,
       displayOrder: String(pkg.display_order ?? 0),
-      requiresPin: pkg.requires_pin,
     });
     setModalOpen(true);
   }
@@ -197,7 +194,6 @@ export function PackagesClient() {
         packageIdentifier: identifier || undefined,
         isActive: form.isActive,
         displayOrder: Math.max(0, Math.trunc(Number(form.displayOrder) || 0)),
-        requiresPin: form.requiresPin,
       };
       if (editing) {
         await apiFetch(`/admin/packages/${editing.id}`, { method: "PATCH", json: payload });
@@ -252,7 +248,7 @@ export function PackagesClient() {
     <div className="flex flex-col gap-lg lg:gap-xl">
       <PageHeader
         title="Packages"
-        subtitle="Top-up packages, selling prices, supplier cost and PIN delivery requirements."
+        subtitle="Top-up packages, selling prices and supplier cost."
         actions={
           <>
             <button type="button" className="btn-secondary" onClick={() => void load(true)} disabled={loading}>
@@ -333,7 +329,6 @@ export function PackagesClient() {
                   <th>Game</th>
                   <th className="text-right">Cost</th>
                   <th className="text-right">Selling</th>
-                  <th>PIN</th>
                   <th>Status</th>
                   <th>Order</th>
                   <th />
@@ -341,10 +336,10 @@ export function PackagesClient() {
               </thead>
               <tbody>
                 {loading && !result ? (
-                  <TableLoading cols={8} rows={6} />
+                  <TableLoading cols={7} rows={6} />
                 ) : packages.length === 0 ? (
                   <tr>
-                    <td colSpan={8}>
+                    <td colSpan={7}>
                       <EmptyState
                         icon="diamond"
                         title="No packages found"
@@ -376,13 +371,6 @@ export function PackagesClient() {
                         </td>
                         <td className="text-right font-label text-label-md text-primary-text tabular-nums">
                           {formatBDT(selling)}
-                        </td>
-                        <td>
-                          {pkg.requires_pin ? (
-                            <span className="badge-warning">Requires PIN</span>
-                          ) : (
-                            <span className="badge-neutral">Manual</span>
-                          )}
                         </td>
                         <td>
                           <span className={cn("badge", pkg.is_active ? "badge-success" : "badge-neutral")}>
@@ -578,15 +566,6 @@ export function PackagesClient() {
                 className="accent-voltage-violet"
               />
               Active (available to customers)
-            </label>
-            <label className="flex items-center gap-sm font-body text-body-sm text-primary-text cursor-pointer">
-              <input
-                type="checkbox"
-                checked={form.requiresPin}
-                onChange={(event) => updateForm("requiresPin", event.target.checked)}
-                className="accent-voltage-violet"
-              />
-              Delivery requires a PIN from inventory
             </label>
           </div>
         </form>

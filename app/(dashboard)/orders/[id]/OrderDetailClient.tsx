@@ -15,8 +15,8 @@ import {
 } from "@/components/ui/Primitives";
 import { useToast } from "@/components/ui/Toast";
 import { useAdmin } from "@/components/shell/AppShell";
-import { apiFetch, buildQuery, usePageTitle } from "@/lib/api";
-import type { AuditLog, OrderDetail, PinItem } from "@/lib/types";
+import { apiFetch, usePageTitle } from "@/lib/api";
+import type { AuditLog, OrderDetail } from "@/lib/types";
 import { cn, formatBDT, formatDateTime } from "@/lib/utils";
 
 type ActionKind = "confirm" | "reject" | "deliver" | "fail";
@@ -35,9 +35,6 @@ export function OrderDetailClient() {
   const [action, setAction] = useState<ActionKind | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
   const [reason, setReason] = useState("");
-  const [pinId, setPinId] = useState("");
-  const [pins, setPins] = useState<PinItem[]>([]);
-  const [pinsLoading, setPinsLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
   const load = useCallback(
@@ -81,24 +78,10 @@ export function OrderDetailClient() {
     return { memo: order.notes };
   })();
 
-  async function openAction(kind: ActionKind) {
+  function openAction(kind: ActionKind) {
     setAction(kind);
     setReason("");
-    setPinId("");
     setModalOpen(true);
-    if (kind === "deliver" && pins.length === 0) {
-      setPinsLoading(true);
-      try {
-        const available = await apiFetch<{ data: PinItem[] }>(
-          `/admin/pins${buildQuery({ status: "available", limit: 100 })}`,
-        );
-        setPins(available.data ?? []);
-      } catch {
-        setPins([]);
-      } finally {
-        setPinsLoading(false);
-      }
-    }
   }
 
   async function submitAction() {
@@ -111,7 +94,6 @@ export function OrderDetailClient() {
     try {
       let body: Record<string, unknown> | undefined;
       if (action === "reject" || action === "fail") body = { reason: reason.trim() };
-      if (action === "deliver" && pinId) body = { pinId };
       await apiFetch(`/admin/orders/${order.id}/${action}`, {
         method: "POST",
         json: body ?? {},
@@ -157,7 +139,6 @@ export function OrderDetailClient() {
   const canReject = order.status === "submitted" || order.status === "pending";
   const canDeliver = order.status === "confirmed";
   const canFail = order.status === "confirmed";
-  const requiresPin = Boolean(order.package?.requires_pin);
   const deliverLabel =
     action === "confirm"
       ? "Confirm payment"
@@ -180,9 +161,7 @@ export function OrderDetailClient() {
     },
     deliver: {
       title: "Deliver order",
-      description: requiresPin
-        ? "This package requires a PIN from inventory. Choose a specific PIN or leave auto-allocation to use the oldest available stock (FIFO)."
-        : "Mark this manual top-up as delivered. You may optionally attach a PIN from inventory if one was used.",
+      description: "Mark this manual top-up as delivered. Make sure the customer's game account has been topped up.",
       tone: "btn-lime",
     },
     fail: {
@@ -280,18 +259,6 @@ export function OrderDetailClient() {
                 </div>
               ))}
             </dl>
-
-            {order.pin ? (
-              <div className="rounded border border-border bg-midnight-ink p-md">
-                <h3 className="eyebrow mb-sm">Allocated PIN</h3>
-                <div className="flex flex-wrap gap-md font-body text-body-sm text-secondary-text">
-                  <span>Amount: <span className="text-primary-text">{order.pin.amount ? formatBDT(Number(order.pin.amount)) : "—"}</span></span>
-                  <span>Cost: <span className="text-primary-text">{formatBDT(Number(order.pin.cost))}</span></span>
-                  <span>Status: <span className="text-primary-text capitalize">{order.pin.status}</span></span>
-                  <span>Sold at: <span className="text-primary-text">{order.pin.sold_at ? formatDateTime(order.pin.sold_at) : "—"}</span></span>
-                </div>
-              </div>
-            ) : null}
 
             {notes && Object.keys(notes).length > 0 ? (
               <div className="rounded border border-border bg-midnight-ink p-md">
@@ -404,11 +371,6 @@ export function OrderDetailClient() {
             )}
           </article>
 
-          {requiresPin ? (
-            <div className="rounded border border-warning/40 bg-warning-container p-md font-body text-body-sm text-on-warning-container">
-              This package requires a PIN from inventory to deliver.
-            </div>
-          ) : null}
         </div>
       </section>
 
@@ -450,35 +412,6 @@ export function OrderDetailClient() {
               }
               maxLength={500}
             />
-          </div>
-        ) : null}
-
-        {action === "deliver" ? (
-          <div className="flex flex-col gap-sm">
-            <label className="field-label" htmlFor="order-pin">
-              PIN allocation {requiresPin ? "(required stock)" : "(optional)"}
-            </label>
-            <select
-              id="order-pin"
-              className="select"
-              value={pinId}
-              onChange={(event) => setPinId(event.target.value)}
-              disabled={pinsLoading}
-            >
-              <option value="">Auto — oldest available PIN (FIFO)</option>
-              {pins.map((pin) => (
-                <option key={pin.id} value={pin.id}>
-                  {pin.amount ? formatBDT(Number(pin.amount)) : "PIN"} · cost {formatBDT(Number(pin.buyPrice))}
-                </option>
-              ))}
-            </select>
-            {pinsLoading ? (
-              <p className="font-body text-body-sm text-secondary-text">Loading available PINs…</p>
-            ) : pins.length === 0 ? (
-              <p className="font-body text-body-sm text-warning">
-                No available PINs found. Add stock from Finance → PIN Inventory first.
-              </p>
-            ) : null}
           </div>
         ) : null}
 

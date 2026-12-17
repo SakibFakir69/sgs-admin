@@ -13,19 +13,18 @@ import {
 } from "@/components/ui/Primitives";
 import { apiFetch, downloadCsv, usePageTitle } from "@/lib/api";
 import type { SupplierBalanceResponse } from "@/lib/types";
-import { cn, formatBDT, formatDate, formatNumber, toCsv } from "@/lib/utils";
+import { formatBDT, formatDate, formatNumber, toCsv } from "@/lib/utils";
 
-type SortKey = "balance" | "totalAmount" | "supplier";
+type SortKey = "totalAmount" | "purchases" | "supplier";
 
 export function SupplierBalanceClient() {
-  usePageTitle("Supplier balance");
+  usePageTitle("Supplier spend");
 
   const [data, setData] = useState<SupplierBalanceResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
-  const [onlyOutstanding, setOnlyOutstanding] = useState(false);
-  const [sortKey, setSortKey] = useState<SortKey>("balance");
+  const [sortKey, setSortKey] = useState<SortKey>("totalAmount");
 
   const load = useCallback(async (silent = false) => {
     if (!silent) setLoading(true);
@@ -34,7 +33,7 @@ export function SupplierBalanceClient() {
       const result = await apiFetch<SupplierBalanceResponse>("/admin/finance/supplier-balance");
       setData(result);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Unable to load supplier balances.");
+      setError(err instanceof Error ? err.message : "Unable to load supplier spending.");
     } finally {
       setLoading(false);
     }
@@ -54,13 +53,12 @@ export function SupplierBalanceClient() {
     const list = data?.data ?? [];
     const term = search.trim().toLowerCase();
     return list
-      .filter((row) => !onlyOutstanding || row.balance > 0.009)
       .filter((row) => !term || row.supplier.toLowerCase().includes(term))
       .sort((a, b) => {
         if (sortKey === "supplier") return a.supplier.localeCompare(b.supplier);
         return b[sortKey] - a[sortKey];
       });
-  }, [data, search, onlyOutstanding, sortKey]);
+  }, [data, search, sortKey]);
 
   function exportCsv() {
     if (!data) return;
@@ -69,20 +67,16 @@ export function SupplierBalanceClient() {
         supplier: row.supplier,
         purchases: row.purchases,
         totalAmount: row.totalAmount,
-        totalPaid: row.totalPaid,
-        balance: row.balance,
         lastPurchaseAt: row.lastPurchaseAt ?? "",
       })),
       [
         { key: "supplier", label: "Supplier" },
         { key: "purchases", label: "Purchases" },
-        { key: "totalAmount", label: "Total purchased" },
-        { key: "totalPaid", label: "Total paid" },
-        { key: "balance", label: "Outstanding" },
+        { key: "totalAmount", label: "Total spent" },
         { key: "lastPurchaseAt", label: "Last purchase" },
       ],
     );
-    downloadCsv("supplier-balances.csv", csv);
+    downloadCsv("supplier-spend.csv", csv);
   }
 
   const totals = data?.totals;
@@ -90,8 +84,8 @@ export function SupplierBalanceClient() {
   return (
     <div className="flex flex-col gap-lg lg:gap-xl">
       <PageHeader
-        title="Supplier balance"
-        subtitle="What you still owe each supplier for PIN stock purchases."
+        title="Supplier spend"
+        subtitle="How much you have spent with each supplier, e.g. Shell or UniPin."
         actions={
           <>
             <button type="button" className="btn-secondary" onClick={() => void load(true)} disabled={loading}>
@@ -112,12 +106,12 @@ export function SupplierBalanceClient() {
 
       <section className="grid grid-cols-2 xl:grid-cols-4 gap-md">
         <StatCard label="Suppliers" value={totals ? formatNumber(totals.suppliers) : "—"} icon="store" accent="violet" loading={loading && !data} />
-        <StatCard label="With balance" value={totals ? formatNumber(totals.outstandingSuppliers) : "—"} icon="pending_actions" accent={totals && totals.outstandingSuppliers > 0 ? "warning" : "lime"} loading={loading && !data} />
-        <StatCard label="Total purchased" value={totals ? formatBDT(totals.totalAmount, { compact: true }) : "—"} icon="receipt_long" accent="info" loading={loading && !data} />
-        <StatCard label="Outstanding balance" value={totals ? formatBDT(totals.totalBalance, { compact: true }) : "—"} icon="account_balance" accent={totals && totals.totalBalance > 0 ? "danger" : "lime"} hint={totals ? `${formatBDT(totals.totalPaid, { compact: true })} paid` : undefined} loading={loading && !data} />
+        <StatCard label="Purchases" value={totals ? formatNumber(totals.purchases) : "—"} icon="receipt_long" accent="info" loading={loading && !data} />
+        <StatCard label="Total spend" value={totals ? formatBDT(totals.totalAmount, { compact: true }) : "—"} icon="payments" accent="warning" loading={loading && !data} />
+        <StatCard label="This month" value={totals ? formatBDT(totals.thisMonth, { compact: true }) : "—"} icon="calendar_today" accent="lime" loading={loading && !data} />
       </section>
 
-      <div className="card card-pad grid grid-cols-1 md:grid-cols-[1fr_180px_180px_auto] gap-sm md:items-center">
+      <div className="card card-pad grid grid-cols-1 md:grid-cols-[1fr_200px] gap-sm">
         <div className="relative">
           <Icon name="search" className="absolute left-3 top-1/2 -translate-y-1/2 text-secondary-text pointer-events-none" />
           <input
@@ -130,19 +124,10 @@ export function SupplierBalanceClient() {
           />
         </div>
         <select className="select" value={sortKey} onChange={(event) => setSortKey(event.target.value as SortKey)} aria-label="Sort suppliers">
-          <option value="balance">Sort by balance</option>
-          <option value="totalAmount">Sort by purchased</option>
+          <option value="totalAmount">Sort by total spent</option>
+          <option value="purchases">Sort by purchases</option>
           <option value="supplier">Sort by name</option>
         </select>
-        <label className="flex items-center gap-sm font-body text-body-sm text-primary-text cursor-pointer md:px-sm">
-          <input
-            type="checkbox"
-            checked={onlyOutstanding}
-            onChange={(event) => setOnlyOutstanding(event.target.checked)}
-            className="accent-voltage-violet"
-          />
-          Only outstanding
-        </label>
       </div>
 
       {error && !data ? (
@@ -155,22 +140,20 @@ export function SupplierBalanceClient() {
                 <tr>
                   <th>Supplier</th>
                   <th className="text-right">Purchases</th>
-                  <th className="text-right">Total purchased</th>
-                  <th className="text-right">Paid</th>
-                  <th className="text-right">Outstanding</th>
+                  <th className="text-right">Total spent</th>
                   <th>Last purchase</th>
                 </tr>
               </thead>
               <tbody>
                 {loading && !data ? (
-                  <TableLoading cols={6} rows={6} />
+                  <TableLoading cols={4} rows={6} />
                 ) : rows.length === 0 ? (
                   <tr>
-                    <td colSpan={6}>
+                    <td colSpan={4}>
                       <EmptyState
-                        icon="account_balance"
-                        title={search || onlyOutstanding ? "No suppliers match these filters" : "No supplier balances yet"}
-                        description="Record stock purchases with a supplier name to see balances here."
+                        icon="store"
+                        title={search ? "No suppliers match this search" : "No supplier spending yet"}
+                        description="Record purchases from suppliers like Shell or UniPin to see totals here."
                       />
                     </td>
                   </tr>
@@ -179,10 +162,8 @@ export function SupplierBalanceClient() {
                     <tr key={row.supplier}>
                       <td className="font-label text-label-md text-primary-text">{row.supplier}</td>
                       <td className="text-right tabular-nums">{formatNumber(row.purchases)}</td>
-                      <td className="text-right tabular-nums">{formatBDT(row.totalAmount)}</td>
-                      <td className="text-right tabular-nums text-secondary-text">{formatBDT(row.totalPaid)}</td>
-                      <td className={cn("text-right tabular-nums font-label text-label-md", row.balance > 0.009 ? "text-on-danger-container" : "text-acid-lime")}>
-                        {formatBDT(row.balance)}
+                      <td className="text-right tabular-nums font-label text-label-md text-primary-text">
+                        {formatBDT(row.totalAmount)}
                       </td>
                       <td className="whitespace-nowrap text-secondary-text">{row.lastPurchaseAt ? formatDate(row.lastPurchaseAt) : "—"}</td>
                     </tr>

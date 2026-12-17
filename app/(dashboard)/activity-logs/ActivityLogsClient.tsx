@@ -28,7 +28,6 @@ const ENTITY_TYPES = [
   "settings",
   "users",
   "finance",
-  "pins",
   "reports",
 ] as const;
 

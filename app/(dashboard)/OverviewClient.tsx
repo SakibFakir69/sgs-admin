@@ -207,7 +207,7 @@ export function OverviewClient() {
     <div className="flex flex-col gap-lg lg:gap-xl">
       <PageHeader
         title="Overview"
-        subtitle={`${data.range.label} · Real-time operational summary for manual top-ups, PIN stock and BDT cash flow.`}
+        subtitle={`${data.range.label} · Real-time operational summary for manual top-ups, supplier spend and BDT cash flow.`}
         actions={
           <>
             <div className="flex items-center rounded border border-border bg-surface p-0.5">
@@ -398,17 +398,13 @@ export function OverviewClient() {
             <div className="flex items-center justify-between gap-sm">
               <span className="flex items-center gap-xs font-label text-label-md text-secondary-text">
                 <Icon name="account_balance_wallet" className="text-voltage-violet" />
-                Supplier Outstanding Balance
+                Supplier Purchases
               </span>
-              <span className="font-title text-title-md text-primary-text tabular-nums">{formatBDT(data.revenue.supplierBalance)}</span>
+              <span className="font-title text-title-md text-primary-text tabular-nums">{formatBDT(data.revenue.supplierPurchases)}</span>
             </div>
             <div className="flex items-center justify-between gap-sm">
               <span className="font-label text-label-md text-secondary-text">Active Investments</span>
               <span className="font-title text-title-md text-primary-text tabular-nums">{formatBDT(data.revenue.investments)}</span>
-            </div>
-            <div className="flex items-center justify-between gap-sm">
-              <span className="font-label text-label-md text-secondary-text">Available PIN stock value</span>
-              <span className="font-title text-title-md text-acid-lime tabular-nums">{formatBDT(data.inventory.stockValue)}</span>
             </div>
           </div>
         </article>
@@ -428,16 +424,24 @@ export function OverviewClient() {
           <StatusBars items={statusItems} />
           <div className="grid grid-cols-3 gap-sm mt-xs">
             <div className="rounded border border-border bg-midnight-ink p-sm">
-              <p className="font-label text-label-sm text-secondary-text">Available PINs</p>
-              <p className="font-title text-title-md text-primary-text tabular-nums">{formatNumber(data.inventory.availablePins)}</p>
-            </div>
-            <div className="rounded border border-border bg-midnight-ink p-sm">
-              <p className="font-label text-label-sm text-secondary-text">Sold PINs</p>
-              <p className="font-title text-title-md text-primary-text tabular-nums">{formatNumber(data.inventory.soldPins)}</p>
-            </div>
-            <div className="rounded border border-border bg-midnight-ink p-sm">
               <p className="font-label text-label-sm text-secondary-text">Delivered</p>
               <p className="font-title text-title-md text-acid-lime tabular-nums">{formatNumber(data.statusCounts.delivered ?? 0)}</p>
+            </div>
+            <div className="rounded border border-border bg-midnight-ink p-sm">
+              <p className="font-label text-label-sm text-secondary-text">In progress</p>
+              <p className="font-title text-title-md text-primary-text tabular-nums">
+                {formatNumber(
+                  (data.statusCounts.pending ?? 0) +
+                    (data.statusCounts.submitted ?? 0) +
+                    (data.statusCounts.confirmed ?? 0),
+                )}
+              </p>
+            </div>
+            <div className="rounded border border-border bg-midnight-ink p-sm">
+              <p className="font-label text-label-sm text-secondary-text">Rejected</p>
+              <p className="font-title text-title-md text-primary-text tabular-nums">
+                {formatNumber((data.statusCounts.rejected ?? 0) + (data.statusCounts.cancelled ?? 0))}
+              </p>
             </div>
           </div>
         </article>

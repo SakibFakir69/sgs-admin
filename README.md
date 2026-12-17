@@ -12,14 +12,14 @@ Operations, finance and customer-care console for Seven Game Shop.
 | Section | Routes |
 | --- | --- |
 | Overview | `/` (range filters, revenue/product/order breakdowns) |
-| Orders | `/orders`, `/orders/[id]` (confirm, reject, deliver PIN, fail, history) |
+| Orders | `/orders`, `/orders/[id]` (confirm, reject, deliver, fail, history) |
 | Catalog | `/games`, `/packages` |
 | Payments | `/payments` (transactions, accounts, verify transaction) |
 | Customers | `/customers`, `/customers/[id]` (orders, support, block/activate) |
 | Support | `/support`, `/support/[id]` (reply, status) |
 | Marketing | `/coupons`, `/banners`, `/notifications` |
 | Reports | `/reports` (date range, revenue/profit, per-game/per-package, CSV) |
-| Finance | `/finance/purchases`, `/finance/supplier-balance`, `/finance/expenses`, `/finance/investments`, `/finance/profit-loss`, `/finance/pins` |
+| Finance | `/finance/purchases` (supplier purchase history), `/finance/supplier-balance`, `/finance/expenses`, `/finance/investments`, `/finance/profit-loss` |
 | Administration | `/admin-users`, `/activity-logs`, `/settings` |
 
 `admin` can use the whole console. `super_admin` is required for admin-user management (`POST`/`PATCH`/`DELETE /admin/users`, password reset) and for editing `/settings`. Admins see those screens read-only.
@@ -44,9 +44,11 @@ These are public browser values. Never put the service-role key in this app. In 
    - Redirect URLs: `http://localhost:3000/auth/callback`, plus the production equivalent.
    Google OAuth is optional; if used, the Google client must also allow the same redirect.
 3. **Migrations:** apply the SQL in `../server/supabase/migrations` in filename order. The admin console adds:
-   - `20261216050000_admin_console.sql` — coupons, notifications, `admin_settings`, `activity_logs`, expenses, investments, banner metadata, purchase payment fields, RLS.
-   - `20261216060000_simple_pin_inventory.sql` — single-PIN inventory helpers.
+   - `20261216050000_admin_console.sql` — coupons, notifications, `admin_settings`, `activity_logs`, expenses, investments, banner metadata, RLS.
+   - `20261216060000_simple_pin_inventory.sql` — legacy single-PIN inventory helpers (superseded).
    - `20261216070000_super_admin_role.sql` — allows the `super_admin` value in the `users.role` check constraint.
+   - `20261216080000_simple_purchases.sql` — `purchases` supplier ledger (supplier, amount, reference, note, date).
+   - `20261216090000_remove_pin_inventory.sql` — drops PIN stock tables and PIN allocation columns.
 
    If `db.<project-ref>.supabase.co` does not resolve from your network, use the pooler host (`aws-1-<region>.pooler.supabase.com:6543`) with user `postgres.<project-ref>`.
 

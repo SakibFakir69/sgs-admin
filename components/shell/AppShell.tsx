@@ -179,7 +179,6 @@ export function AppShell({ profile, children }: { profile: AdminProfile; childre
 
   function isActive(href: string, exact?: boolean) {
     if (exact) return pathname === href;
-    if (href === "/finance/pins") return pathname === href;
     return pathname === href || pathname.startsWith(`${href}/`);
   }
 

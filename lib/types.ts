@@ -49,7 +49,6 @@ export interface Package {
   package_identifier: string | null;
   is_active: boolean;
   display_order: number;
-  requires_pin: boolean;
   created_at: string;
   updated_at?: string;
   games?: { id: string; name: string; slug?: string } | null;
@@ -71,8 +70,6 @@ export interface Order {
   sender_number: string | null;
   game_id: string | null;
   package_id: string | null;
-  pin_id?: string | null;
-  pin_amount?: number | null;
   notes?: string | null;
   profit?: number | null;
   created_at: string;
@@ -88,18 +85,8 @@ export interface OrderDetail extends Order {
     name: string;
     price: number | null;
     selling_price: number;
-    requires_pin: boolean;
     region: string | null;
     package_identifier: string | null;
-  } | null;
-  pin: {
-    id: string;
-    amount: number | null;
-    cost: number;
-    status: string;
-    sold_at: string | null;
-    batch_id: string | null;
-    pin_batches?: { id: string; amount: number | null; unit_cost: number; purchased_at: string } | null;
   } | null;
   profit: number | null;
   margin: number | null;
@@ -256,21 +243,14 @@ export interface Investment {
 
 export interface Purchase {
   id: string;
-  package_id: string | null;
-  supplier: string | null;
+  supplier: string;
+  amount: number;
   reference: string | null;
   note: string | null;
-  quantity: number;
-  quantity_remaining: number;
-  unit_cost: number;
-  total_amount: number;
-  amount_paid: number;
-  balance: number;
-  payment_status: "paid" | "partial" | "unpaid";
   purchased_at: string;
-  package_name: string | null;
-  game_name: string | null;
-  game_id: string | null;
+  created_by: string | null;
+  created_at: string;
+  updated_at: string;
 }
 
 export interface AdminUser {
@@ -300,39 +280,6 @@ export interface ActivityLog {
   created_at: string;
 }
 
-export interface PinSummary {
-  totals: {
-    availablePins: number;
-    soldPins: number;
-    voidedPins: number;
-    stockValue: number;
-  };
-  byAmount: Array<{ amount: number | null; availablePins: number; stockValue: number }>;
-}
-
-export interface PinItem {
-  id: string;
-  amount: number | null;
-  buyPrice: number;
-  status: "available" | "sold" | "void";
-  orderId: string | null;
-  soldAt: string | null;
-  createdAt: string;
-  order?: { order_number: string; status: string; player_id: string | null } | null;
-  batch?: { amount: number | null; buyPrice: number; purchasedAt: string } | null;
-}
-
-export interface PinBatch {
-  id: string;
-  amount: number | null;
-  buyPrice: number;
-  quantity: number;
-  quantityRemaining: number;
-  purchasedAt: string;
-  createdAt: string;
-  pins?: PinItem[];
-}
-
 export interface DashboardOverview {
   range: { key: string; label: string; from: string; to: string };
   generatedAt: string;
@@ -355,9 +302,7 @@ export interface DashboardOverview {
     margin: number;
     expenses: number;
     netProfit: number;
-    supplierBalance: number;
-    supplierTotal: number;
-    supplierPaid: number;
+    supplierPurchases: number;
     investments: number;
     uncostedOrders: number;
   };
@@ -389,7 +334,6 @@ export interface DashboardOverview {
     source: string;
   }>;
   topGames: Array<{ gameId: string; name: string; orders: number; revenue: number; profit: number }>;
-  inventory: { availablePins: number; soldPins: number; stockValue: number };
 }
 
 export interface NavCounts {
@@ -540,12 +484,8 @@ export interface PurchaseListResponse extends Paginated<Purchase> {
   stats: {
     totalPurchases: number;
     totalAmount: number;
-    totalPaid: number;
-    totalBalance: number;
-    unpaidCount: number;
-    partialCount: number;
-    paidCount: number;
-    overdueCount: number;
+    thisMonth: number;
+    suppliers: number;
   };
 }
 
@@ -553,8 +493,6 @@ export interface SupplierBalanceRow {
   supplier: string;
   purchases: number;
   totalAmount: number;
-  totalPaid: number;
-  balance: number;
   lastPurchaseAt: string | null;
 }
 
@@ -562,10 +500,9 @@ export interface SupplierBalanceResponse {
   data: SupplierBalanceRow[];
   totals: {
     suppliers: number;
-    outstandingSuppliers: number;
+    purchases: number;
     totalAmount: number;
-    totalPaid: number;
-    totalBalance: number;
+    thisMonth: number;
   };
 }
 

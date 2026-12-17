@@ -43,11 +43,10 @@ export const NAV_SECTIONS: NavSection[] = [
     label: "Finance",
     items: [
       { href: "/finance/purchases", label: "Purchases", icon: "add_shopping_cart" },
-      { href: "/finance/supplier-balance", label: "Supplier Balance", icon: "account_balance" },
+      { href: "/finance/supplier-balance", label: "Supplier Spend", icon: "account_balance" },
       { href: "/finance/expenses", label: "Expenses", icon: "receipt_long" },
       { href: "/finance/investments", label: "Investments", icon: "savings" },
       { href: "/finance/profit-loss", label: "Profit & Loss", icon: "monitoring" },
-      { href: "/finance/pins", label: "PIN Inventory", icon: "inventory_2" },
     ],
   },
   {
