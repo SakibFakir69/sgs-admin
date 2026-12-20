@@ -157,6 +157,16 @@ export interface SupportTicket {
   } | null;
 }
 
+/** One row of a support ticket's chat thread (`support_messages`). */
+export interface SupportMessage {
+  id: string;
+  ticket_id: string;
+  sender_id: string | null;
+  sender_role: "customer" | "admin";
+  body: string;
+  created_at: string;
+}
+
 export interface Coupon {
   id: string;
   code: string;

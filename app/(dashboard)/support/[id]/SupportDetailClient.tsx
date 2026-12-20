@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 
@@ -9,10 +9,13 @@ import { Icon } from "@/components/ui/Icon";
 import { EmptyState, ErrorState, LoadingCard, PageHeader, StatusBadge } from "@/components/ui/Primitives";
 import { useToast } from "@/components/ui/Toast";
 import { apiFetch, usePageTitle } from "@/lib/api";
-import type { SupportTicket } from "@/lib/types";
+import type { SupportMessage, SupportTicket } from "@/lib/types";
 import { cn, formatBDT, formatDateTime } from "@/lib/utils";
 
 const STATUSES = ["open", "in_progress", "resolved", "closed"] as const;
+
+/** How often to check for new customer messages while this tab is open. */
+const POLL_MS = 8000;
 
 export function SupportDetailClient() {
   const params = useParams<{ id: string }>();
@@ -28,6 +31,17 @@ export function SupportDetailClient() {
   const [replyStatus, setReplyStatus] = useState("resolved");
   const [sending, setSending] = useState(false);
   const [statusSaving, setStatusSaving] = useState(false);
+
+  // Chat thread
+  const [messages, setMessages] = useState<SupportMessage[]>([]);
+  const [threadError, setThreadError] = useState<string | null>(null);
+  const threadRef = useRef<HTMLDivElement>(null);
+  const idRef = useRef(id);
+  // Keep the ref in sync outside of render so async callbacks can detect a
+  // navigation to a different ticket.
+  useEffect(() => {
+    idRef.current = id;
+  }, [id]);
 
   const load = useCallback(
     async (silent = false) => {
@@ -45,9 +59,69 @@ export function SupportDetailClient() {
     [id],
   );
 
+  /** Pure fetch of the thread — the effect applies it in `.then`. */
+  const fetchThread = useCallback(async () => {
+    try {
+      const data = await apiFetch<{ data: SupportMessage[] }>(
+        `/admin/support/${id}/messages`,
+      );
+      return { ok: true as const, messages: data.data ?? [] };
+    } catch (err) {
+      return {
+        ok: false as const,
+        error: err instanceof Error ? err.message : "Unable to load messages.",
+      };
+    }
+  }, [id]);
+
+  const applyThread = useCallback(
+    (outcome: Awaited<ReturnType<typeof fetchThread>>) => {
+      // Ignore a response for a ticket the admin navigated away from.
+      if (idRef.current !== id) return;
+      if (outcome.ok) {
+        setMessages(outcome.messages);
+        setThreadError(null);
+      } else {
+        setThreadError(outcome.error);
+      }
+    },
+    [id],
+  );
+
   useEffect(() => {
     void load();
   }, [load]);
+
+  // Load the thread with the ticket, then poll for customer replies.
+  useEffect(() => {
+    let stopped = false;
+
+    fetchThread().then((outcome) => {
+      if (!stopped) applyThread(outcome);
+    });
+
+    let timer: number | undefined;
+    const tick = async () => {
+      if (stopped) return;
+      if (document.visibilityState === "visible") {
+        const outcome = await fetchThread();
+        if (!stopped) applyThread(outcome);
+      }
+      if (!stopped) timer = window.setTimeout(tick, POLL_MS);
+    };
+    timer = window.setTimeout(tick, POLL_MS);
+
+    return () => {
+      stopped = true;
+      if (timer !== undefined) window.clearTimeout(timer);
+    };
+  }, [fetchThread, applyThread]);
+
+  // Pin to the newest message whenever the thread grows.
+  useEffect(() => {
+    const node = threadRef.current;
+    if (node) node.scrollTop = node.scrollHeight;
+  }, [messages.length]);
 
   useEffect(() => {
     const handler = () => void load(true);
@@ -70,6 +144,8 @@ export function SupportDetailClient() {
       });
       toast("Reply sent to the customer.");
       setReply("");
+      // Pull the fresh thread (which now includes this reply) and the ticket.
+      fetchThread().then(applyThread);
       await load(true);
       refreshNav();
     } catch (err) {
@@ -153,26 +229,76 @@ export function SupportDetailClient() {
         <div className="flex flex-col gap-md min-w-0">
           <article className="card card-pad flex flex-col gap-md">
             <div>
-              <h2 className="section-title">Customer message</h2>
+              <h2 className="section-title">Conversation</h2>
               <p className="section-subtitle">
-                From {ticket.users?.name || "Unnamed customer"} ({ticket.users?.email || "—"}) · {formatDateTime(ticket.created_at)}
+                From {ticket.users?.name || "Unnamed customer"} ({ticket.users?.email || "—"}) · opened {formatDateTime(ticket.created_at)}
               </p>
             </div>
-            <div className="rounded border border-border bg-midnight-ink p-md font-body text-body-md text-primary-text whitespace-pre-line">
-              {ticket.message}
-            </div>
 
-            {ticket.admin_reply ? (
-              <div className="rounded border border-success/30 bg-success-container p-md">
-                <p className="eyebrow text-on-success-container mb-xs">Previous reply</p>
-                <p className="font-body text-body-md text-on-success-container whitespace-pre-line">{ticket.admin_reply}</p>
-                {ticket.replied_at ? (
-                  <p className="mt-sm font-body text-body-sm text-on-success-container/80">
-                    Sent {formatDateTime(ticket.replied_at)}
-                  </p>
-                ) : null}
+            {threadError ? (
+              <div className="rounded border border-danger/40 bg-danger-container p-sm font-body text-body-sm text-on-danger-container">
+                {threadError} — showing the original ticket message below.
               </div>
             ) : null}
+
+            {/* Live thread (support_messages), with the pre-chat columns as
+                fallback so tickets created before the chat migration still
+                read as a conversation. */}
+            {!threadError && messages.length > 0 ? (
+              <div
+                ref={threadRef}
+                className="flex max-h-[32rem] flex-col gap-sm overflow-y-auto rounded border border-border bg-midnight-ink p-md"
+              >
+                {messages.map((item) => {
+                  const mine = item.sender_role === "admin";
+                  return (
+                    <div
+                      key={item.id}
+                      className={cn("flex", mine ? "justify-end" : "justify-start")}
+                    >
+                      <div
+                        className={cn(
+                          "max-w-[85%] rounded p-sm",
+                          mine
+                            ? "border border-success/30 bg-success-container"
+                            : "border border-border bg-elevated-surface",
+                        )}
+                      >
+                        <p className="eyebrow mb-xs text-secondary-text">
+                          {mine ? "You" : "Customer"} · {formatDateTime(item.created_at)}
+                        </p>
+                        <p
+                          className={cn(
+                            "font-body text-body-md whitespace-pre-line break-words",
+                            mine ? "text-on-success-container" : "text-primary-text",
+                          )}
+                        >
+                          {item.body}
+                        </p>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <>
+                <div className="rounded border border-border bg-midnight-ink p-md font-body text-body-md text-primary-text whitespace-pre-line">
+                  {ticket.message}
+                </div>
+
+                {ticket.admin_reply ? (
+                  <div className="rounded border border-success/30 bg-success-container p-md">
+                    <p className="eyebrow text-on-success-container mb-xs">Previous reply</p>
+                    <p className="font-body text-body-md text-on-success-container whitespace-pre-line">{ticket.admin_reply}</p>
+                    {ticket.replied_at ? (
+                      <p className="mt-sm font-body text-body-sm text-on-success-container/80">
+                        Sent {formatDateTime(ticket.replied_at)}
+                      </p>
+                    ) : null}
+                  </div>
+                ) : null}
+              </>
+            )}
           </article>
 
           <article className="card card-pad flex flex-col gap-md">
