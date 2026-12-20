@@ -36,6 +36,7 @@ export function OrderDetailClient() {
   const [modalOpen, setModalOpen] = useState(false);
   const [reason, setReason] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [supplierAction, setSupplierAction] = useState<"submit" | "sync" | null>(null);
 
   const load = useCallback(
     async (silent = false) => {
@@ -94,19 +95,31 @@ export function OrderDetailClient() {
     try {
       let body: Record<string, unknown> | undefined;
       if (action === "reject" || action === "fail") body = { reason: reason.trim() };
-      await apiFetch(`/admin/orders/${order.id}/${action}`, {
+      const result = await apiFetch<OrderDetail & {
+        supplier_result?: { submitted?: boolean; error?: string; alreadySubmitted?: boolean; supplierStatus?: string };
+      }>(`/admin/orders/${order.id}/${action}`, {
         method: "POST",
         json: body ?? {},
       });
-      toast(
-        action === "confirm"
-          ? "Payment confirmed. Order is ready for delivery."
-          : action === "deliver"
-            ? "Order marked as delivered."
-            : action === "reject"
-              ? "Payment rejected."
-              : "Order marked as failed.",
-      );
+      const supplierResult = action === "confirm" ? result?.supplier_result : undefined;
+      if (supplierResult && supplierResult.submitted === false) {
+        toast(
+          `Payment confirmed, but supplier top-up failed: ${supplierResult.error || "unknown error"}. Use Retry supplier top-up below.`,
+          "error",
+        );
+      } else {
+        toast(
+          action === "confirm"
+            ? supplierResult?.submitted
+              ? `Payment confirmed. Supplier top-up submitted${supplierResult.supplierStatus ? ` (${supplierResult.supplierStatus})` : ""}.`
+              : "Payment confirmed. Order is ready for delivery."
+            : action === "deliver"
+              ? "Order marked as delivered."
+              : action === "reject"
+                ? "Payment rejected."
+                : "Order marked as failed.",
+        );
+      }
       setModalOpen(false);
       setAction(null);
       await load(true);
@@ -115,6 +128,45 @@ export function OrderDetailClient() {
       toast(err instanceof Error ? err.message : "Action failed.", "error");
     } finally {
       setSubmitting(false);
+    }
+  }
+
+  async function submitToSupplier() {
+    if (!order) return;
+    setSupplierAction("submit");
+    try {
+      const result = await apiFetch<{
+        submitted?: boolean;
+        alreadySubmitted?: boolean;
+        supplierOrderIds?: string[];
+        supplierStatus?: string;
+      }>(`/admin/orders/${order.id}/submit-supplier`, { method: "POST", json: {} });
+      toast(
+        result?.alreadySubmitted
+          ? "Supplier order was already submitted."
+          : `Supplier top-up submitted${result?.supplierStatus ? ` (${result.supplierStatus})` : ""}.`,
+      );
+      await load(true);
+      refreshNav();
+    } catch (err) {
+      toast(err instanceof Error ? err.message : "Unable to submit to supplier.", "error");
+    } finally {
+      setSupplierAction(null);
+    }
+  }
+
+  async function syncSupplierStatus() {
+    if (!order) return;
+    setSupplierAction("sync");
+    try {
+      const result = await apiFetch<OrderDetail>(`/admin/orders/${order.id}/supplier-sync`, { method: "POST", json: {} });
+      toast(`Supplier status: ${result?.supplier_status || result?.status || "updated"}.`);
+      await load(true);
+      refreshNav();
+    } catch (err) {
+      toast(err instanceof Error ? err.message : "Unable to sync supplier status.", "error");
+    } finally {
+      setSupplierAction(null);
     }
   }
 
@@ -139,6 +191,21 @@ export function OrderDetailClient() {
   const canReject = order.status === "submitted" || order.status === "pending";
   const canDeliver = order.status === "confirmed";
   const canFail = order.status === "confirmed";
+  const supplierOrderIds = Array.isArray(order.supplier_order_ids)
+    ? order.supplier_order_ids.filter(Boolean)
+    : [];
+  const hasSupplier = Boolean(order.supplier_product_key || order.supplier_order_id || supplierOrderIds.length > 0);
+  const canSubmitSupplier =
+    order.status === "confirmed" && Boolean(order.supplier_product_key) && !order.supplier_order_id && supplierOrderIds.length === 0;
+  const canSyncSupplier = Boolean(order.supplier_order_id || supplierOrderIds.length > 0);
+  const supplierStatusTone =
+    order.supplier_status === "delivered"
+      ? "badge-success"
+      : order.supplier_status === "failed" || order.supplier_status === "partially_failed"
+        ? "badge-danger"
+        : order.supplier_status
+          ? "badge-warning"
+          : "badge-neutral";
   const deliverLabel =
     action === "confirm"
       ? "Confirm payment"
@@ -249,6 +316,19 @@ export function OrderDetailClient() {
                 { label: "Payment method", value: order.payment_method || "—" },
                 { label: "TrxID", value: order.payment_id || "—", mono: true },
                 { label: "Sender number", value: order.sender_number || "—", mono: true },
+                ...(hasSupplier
+                  ? [
+                      {
+                        label: "Supplier status",
+                        value: order.supplier_status ? order.supplier_status.replace(/_/g, " ") : "Not submitted",
+                      },
+                      {
+                        label: "Supplier order ID",
+                        value: supplierOrderIds.length > 0 ? supplierOrderIds.join(", ") : order.supplier_order_id || "—",
+                        mono: true,
+                      },
+                    ]
+                  : []),
                 { label: "Delivered at", value: order.completed_at ? formatDateTime(order.completed_at) : "—" },
               ].map((row) => (
                 <div key={row.label} className="rounded border border-border bg-midnight-ink p-sm">
@@ -370,6 +450,87 @@ export function OrderDetailClient() {
               </ul>
             )}
           </article>
+
+          {hasSupplier ? (
+            <article className="card card-pad flex flex-col gap-sm">
+              <header className="flex flex-wrap items-center justify-between gap-sm">
+                <h2 className="section-title">Supplier top-up</h2>
+                <span className={cn("badge", supplierStatusTone)}>
+                  {order.supplier_status ? order.supplier_status.replace(/_/g, " ") : "Not submitted"}
+                </span>
+              </header>
+              <dl className="flex flex-col gap-xs font-body text-body-sm">
+                <div>
+                  <dt className="font-label text-label-sm text-secondary-text">Product key</dt>
+                  <dd className="font-mono text-mono-sm text-primary-text break-all">
+                    {order.supplier_product_key || "—"}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="font-label text-label-sm text-secondary-text">Supplier order ID</dt>
+                  <dd className="font-mono text-mono-sm text-primary-text break-all">
+                    {supplierOrderIds.length > 0 ? supplierOrderIds.join(", ") : order.supplier_order_id || "Not submitted yet"}
+                  </dd>
+                </div>
+                {order.supplier_submitted_at ? (
+                  <div>
+                    <dt className="font-label text-label-sm text-secondary-text">Submitted at</dt>
+                    <dd className="text-primary-text">{formatDateTime(order.supplier_submitted_at)}</dd>
+                  </div>
+                ) : null}
+                {order.supplier_updated_at ? (
+                  <div>
+                    <dt className="font-label text-label-sm text-secondary-text">Last supplier update</dt>
+                    <dd className="text-primary-text">{formatDateTime(order.supplier_updated_at)}</dd>
+                  </div>
+                ) : null}
+                {order.supplier_delivery_note ? (
+                  <div>
+                    <dt className="font-label text-label-sm text-secondary-text">Delivery note</dt>
+                    <dd className="text-primary-text break-words">{order.supplier_delivery_note}</dd>
+                  </div>
+                ) : null}
+                {order.supplier_failure_reason ? (
+                  <div>
+                    <dt className="font-label text-label-sm text-secondary-text">Failure reason</dt>
+                    <dd className="text-on-danger-container break-words">{order.supplier_failure_reason}</dd>
+                  </div>
+                ) : null}
+              </dl>
+              {canSubmitSupplier || canSyncSupplier ? (
+                <div className="flex flex-wrap items-center gap-sm mt-xs">
+                  {canSubmitSupplier ? (
+                    <button
+                      type="button"
+                      className="btn-primary btn-sm"
+                      onClick={() => void submitToSupplier()}
+                      disabled={supplierAction !== null}
+                    >
+                      <Icon name="send" />
+                      {supplierAction === "submit" ? "Submitting…" : "Submit to supplier"}
+                    </button>
+                  ) : null}
+                  {canSyncSupplier ? (
+                    <button
+                      type="button"
+                      className="btn-secondary btn-sm"
+                      onClick={() => void syncSupplierStatus()}
+                      disabled={supplierAction !== null}
+                    >
+                      <Icon name="refresh" className={supplierAction === "sync" ? "animate-spin" : undefined} />
+                      {supplierAction === "sync" ? "Syncing…" : "Sync supplier status"}
+                    </button>
+                  ) : null}
+                </div>
+              ) : null}
+              {order.status === "confirmed" && order.supplier_product_key ? (
+                <p className="font-body text-body-sm text-secondary-text">
+                  Auto top-up is linked to this order. Confirming payment submits it to RechargeGames; delivery updates arrive by webhook.
+                  You can still fulfil manually with Mark delivered or Mark failed.
+                </p>
+              ) : null}
+            </article>
+          ) : null}
 
         </div>
       </section>

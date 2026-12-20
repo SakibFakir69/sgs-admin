@@ -75,6 +75,16 @@ export interface Order {
   created_at: string;
   updated_at?: string;
   completed_at?: string | null;
+  pricing_snapshot?: Record<string, unknown> | null;
+  supplier_id?: string | null;
+  supplier_order_id?: string | null;
+  supplier_order_ids?: string[] | null;
+  supplier_status?: string | null;
+  supplier_product_key?: string | null;
+  supplier_submitted_at?: string | null;
+  supplier_updated_at?: string | null;
+  supplier_delivery_note?: string | null;
+  supplier_failure_reason?: string | null;
 }
 
 export interface OrderDetail extends Order {
@@ -583,4 +593,177 @@ export interface AdminSettingsUpdatePayload {
   emailNotifications?: boolean;
   pushNotifications?: boolean;
   announcement?: string | null;
+}
+
+/* ------------------------------------------------------- pricing management */
+
+export interface SupplierInfo {
+  id: string;
+  name: string;
+  slug: string;
+  api_base_url: string | null;
+  is_active: boolean;
+  configured: boolean;
+  webhook_configured: boolean;
+}
+
+export interface PricingGameStats {
+  total: number;
+  live: number;
+  active: number;
+  unavailable: number;
+  unconfigured: number;
+  auto: number;
+  manual: number;
+  supplier_linked: number;
+}
+
+export interface PricingGame {
+  id: string;
+  name: string;
+  slug: string;
+  description: string | null;
+  image_url: string | null;
+  is_active: boolean;
+  is_published: boolean;
+  display_order: number;
+  requires_uid: boolean;
+  requires_server_id: boolean;
+  supplier_id: string | null;
+  supplier_game_slug: string | null;
+  supplier_game_id?: string | null;
+  exchange_rate: number | null;
+  profit_margin: number | null;
+  pricing_mode: "AUTO" | "MANUAL";
+  supplier_synced_at: string | null;
+  supplier?: SupplierInfo | null;
+  stats?: PricingGameStats;
+}
+
+export interface PricingPackage {
+  id: string;
+  game_id: string;
+  name: string;
+  description: string | null;
+  price: number | null;
+  selling_price: number;
+  currency?: string;
+  region: string | null;
+  package_identifier: string | null;
+  is_active: boolean;
+  is_published?: boolean;
+  display_order: number;
+  supplier_id: string | null;
+  supplier_product_id: string | null;
+  supplier_product_key: string | null;
+  supplier_price: number | null;
+  supplier_currency: string | null;
+  exchange_rate: number | null;
+  profit_margin: number | null;
+  pricing_mode: "AUTO" | "MANUAL";
+  supplier_available: boolean;
+  supplier_last_seen_at?: string | null;
+  supplier_synced_at?: string | null;
+  supplier_cost_bdt: number | null;
+  suggested_selling_price: number | null;
+  expected_profit_bdt: number | null;
+  effective_margin_pct: number | null;
+  can_auto_calculate: boolean;
+}
+
+export interface PricingGameDetail {
+  game: PricingGame;
+  packages: PricingPackage[];
+  supplier: SupplierInfo | null;
+}
+
+export interface PricingGamesResponse {
+  data: PricingGame[];
+  supplier: SupplierInfo | null;
+}
+
+export interface SyncSummary {
+  supplier: string;
+  gamesProcessed: number;
+  gamesCreated: number;
+  gamesLinked: number;
+  packagesCreated: number;
+  packagesUpdated: number;
+  packagesUnchanged: number;
+  packagesDiscontinued: number;
+  packagesOutOfStock: number;
+  errors: string[];
+}
+
+export interface SupplierHealth {
+  supplier: SupplierInfo & { api_base_url: string };
+  webhookUrlPath: string;
+  ok: boolean;
+  configured: boolean;
+  latencyMs?: number;
+  balanceUsdt?: string | null;
+  balanceError?: string | null;
+  error?: string;
+}
+
+export interface SupplierCatalogProduct {
+  name: string;
+  productKey: string;
+  price: number | null;
+  region: string | null;
+  delivery: string | null;
+  outOfStock: boolean;
+}
+
+export interface SupplierCatalogGroup {
+  slug: string | null;
+  name: string | null;
+  products: SupplierCatalogProduct[];
+}
+
+export interface SupplierCatalogCategory {
+  slug: string;
+  name: string;
+  kind: string | null;
+  inputs: Array<Record<string, unknown>>;
+  groups: SupplierCatalogGroup[];
+  productCount: number;
+}
+
+export interface SupplierCatalogPreview {
+  gameSlug: string | null;
+  currency: string;
+  categories: SupplierCatalogCategory[];
+}
+
+export interface SupplierOverview {
+  supplier: SupplierInfo & { api_base_url: string };
+  games: Array<
+    PricingGame & {
+      linked: boolean;
+      stats: { total: number; discovered: number; active: number; unavailable: number };
+    }
+  >;
+}
+
+export interface PricingHistoryEntry {
+  id: string;
+  game_id: string | null;
+  package_id: string | null;
+  supplier_id: string | null;
+  action: string;
+  source: string;
+  actor_id: string | null;
+  old_values: Record<string, unknown>;
+  new_values: Record<string, unknown>;
+  metadata: Record<string, unknown>;
+  created_at: string;
+  games?: { name: string; slug?: string } | null;
+  packages?: { name: string } | null;
+  users?: { name: string | null; email?: string | null } | null;
+}
+
+export interface PricingHistoryResponse {
+  data: PricingHistoryEntry[];
+  pagination: PaginationMeta;
 }

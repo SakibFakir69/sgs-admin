@@ -31,6 +31,15 @@ export const NAV_SECTIONS: NavSection[] = [
     ],
   },
   {
+    label: "Pricing Management",
+    items: [
+      { href: "/pricing", label: "All Games Pricing", icon: "tune", exact: true },
+      { href: "/pricing/supplier-catalog", label: "Supplier Catalog", icon: "inventory_2" },
+      { href: "/pricing/exchange-rates", label: "Exchange Rates", icon: "monitoring" },
+      { href: "/pricing/history", label: "Pricing History", icon: "history" },
+    ],
+  },
+  {
     label: "Growth",
     items: [
       { href: "/coupons", label: "Coupons", icon: "confirmation_number" },
