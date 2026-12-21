@@ -87,6 +87,10 @@ export function OrderDetailClient() {
     }
     return { memo: order.notes };
   })();
+  const verifiedUsername =
+    typeof notes?.verifiedUsername === "string" && notes.verifiedUsername.trim()
+      ? notes.verifiedUsername.trim()
+      : null;
 
   function openAction(kind: ActionKind) {
     setAction(kind);
@@ -396,6 +400,7 @@ export function OrderDetailClient() {
               {[
                 { label: "Product", value: order.product_name },
                 { label: "Player ID", value: order.player_id || "—", mono: true },
+                ...(verifiedUsername ? [{ label: "Player name", value: verifiedUsername }] : []),
                 { label: "Game", value: order.game?.name || "—" },
                 { label: "Package", value: order.package?.name || "—" },
                 { label: "Quantity", value: String(order.quantity ?? 1) },
