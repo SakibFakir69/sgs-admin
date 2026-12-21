@@ -85,6 +85,13 @@ export interface Order {
   supplier_updated_at?: string | null;
   supplier_delivery_note?: string | null;
   supplier_failure_reason?: string | null;
+  supplier_failed_parts?: number | null;
+  supplier_attempt?: number | null;
+  refund_status?: "none" | "pending" | "refunded" | string | null;
+  refund_amount?: number | null;
+  refund_reference?: string | null;
+  refunded_at?: string | null;
+  refunded_by?: string | null;
 }
 
 export interface OrderDetail extends Order {
@@ -766,4 +773,72 @@ export interface PricingHistoryEntry {
 export interface PricingHistoryResponse {
   data: PricingHistoryEntry[];
   pagination: PaginationMeta;
+}
+
+/* ------------------------------------------------------- supplier account */
+
+export interface SupplierShopOrderBrief {
+  id: string;
+  order_number: string;
+  status: string;
+}
+
+export interface SupplierWalletEntry {
+  at: string | null;
+  kind: string | null;
+  amount_usdt: number;
+  balance_after_usdt: number | null;
+  note: string | null;
+  supplier_order_id: string | null;
+  shop_order: SupplierShopOrderBrief | null;
+}
+
+export interface SupplierWalletResponse {
+  balance_usdt: number;
+  low: boolean;
+  low_limit_usdt: number;
+  checked_at: string;
+  history: SupplierWalletEntry[];
+}
+
+export interface SupplierAccountOrder {
+  supplier_order_id: string;
+  status: string;
+  product: string | null;
+  quantity: number | null;
+  player_id: string | null;
+  server_id: string | null;
+  price_usdt: number | null;
+  failure_reason: string | null;
+  test: boolean;
+  created_at: string | null;
+  shop_order: SupplierShopOrderBrief | null;
+}
+
+export interface SupplierAccountOrdersResponse {
+  data: SupplierAccountOrder[];
+}
+
+export type SupplierIssueKind =
+  | "supplier_delivered"
+  | "supplier_failed"
+  | "supplier_pending"
+  | "supplier_partial"
+  | "not_linked"
+  | "not_in_shop"
+  | "not_at_supplier"
+  | "submit_unknown";
+
+export interface SupplierCompareIssue {
+  kind: SupplierIssueKind;
+  message: string;
+  shop_order: SupplierShopOrderBrief | null;
+  supplier_order_ids: string[];
+}
+
+export interface SupplierCompareResponse {
+  days: number;
+  checked: number;
+  truncated: boolean;
+  issues: SupplierCompareIssue[];
 }

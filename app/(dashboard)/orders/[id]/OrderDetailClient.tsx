@@ -19,7 +19,13 @@ import { apiFetch, usePageTitle } from "@/lib/api";
 import type { AuditLog, OrderDetail } from "@/lib/types";
 import { cn, formatBDT, formatDateTime } from "@/lib/utils";
 
-type ActionKind = "confirm" | "reject" | "deliver" | "fail";
+type ActionKind =
+  | "confirm"
+  | "reject"
+  | "deliver"
+  | "fail"
+  | "retry"
+  | "refund";
 
 export function OrderDetailClient() {
   const params = useParams<{ id: string }>();
@@ -35,6 +41,9 @@ export function OrderDetailClient() {
   const [action, setAction] = useState<ActionKind | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
   const [reason, setReason] = useState("");
+  const [refundAmount, setRefundAmount] = useState("");
+  const [refundReference, setRefundReference] = useState("");
+  const [supplierChecked, setSupplierChecked] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [supplierAction, setSupplierAction] = useState<"submit" | "sync" | null>(null);
 
@@ -82,6 +91,9 @@ export function OrderDetailClient() {
   function openAction(kind: ActionKind) {
     setAction(kind);
     setReason("");
+    setRefundAmount("");
+    setRefundReference("");
+    setSupplierChecked(false);
     setModalOpen(true);
   }
 
@@ -91,34 +103,81 @@ export function OrderDetailClient() {
       toast("Enter a reason before continuing.", "error");
       return;
     }
+    if (action === "refund" && refundAmount.trim()) {
+      const parsed = Number(refundAmount);
+      if (!Number.isFinite(parsed) || parsed <= 0) {
+        toast("Refund amount must be greater than 0.", "error");
+        return;
+      }
+      if (parsed > (Number(order.amount) || 0)) {
+        toast("Refund amount cannot be more than the paid amount.", "error");
+        return;
+      }
+    }
     setSubmitting(true);
     try {
-      let body: Record<string, unknown> | undefined;
-      if (action === "reject" || action === "fail") body = { reason: reason.trim() };
-      const result = await apiFetch<OrderDetail & {
-        supplier_result?: { submitted?: boolean; error?: string; alreadySubmitted?: boolean; supplierStatus?: string };
-      }>(`/admin/orders/${order.id}/${action}`, {
-        method: "POST",
-        json: body ?? {},
-      });
-      const supplierResult = action === "confirm" ? result?.supplier_result : undefined;
-      if (supplierResult && supplierResult.submitted === false) {
+      if (action === "retry") {
+        const result = await apiFetch<{
+          submitted?: boolean;
+          alreadySubmitted?: boolean;
+          supplierOrderIds?: string[];
+          supplierStatus?: string;
+          errors?: string[];
+        }>(`/admin/orders/${order.id}/retry-supplier`, {
+          method: "POST",
+          json: {},
+        });
+        const failed = result?.submitted === false;
         toast(
-          `Payment confirmed, but supplier top-up failed: ${supplierResult.error || "unknown error"}. Use Retry supplier top-up below.`,
-          "error",
+          failed
+            ? `Supplier retry failed${result?.errors?.length ? `: ${result.errors.join("; ")}` : ""}.`
+            : result?.alreadySubmitted
+              ? "Supplier top-up was already submitted."
+              : `Supplier top-up retried${result?.supplierStatus ? ` (${result.supplierStatus})` : ""}.`,
+          failed ? "error" : "success",
         );
       } else {
-        toast(
-          action === "confirm"
-            ? supplierResult?.submitted
-              ? `Payment confirmed. Supplier top-up submitted${supplierResult.supplierStatus ? ` (${supplierResult.supplierStatus})` : ""}.`
-              : "Payment confirmed. Order is ready for delivery."
-            : action === "deliver"
-              ? "Order marked as delivered."
-              : action === "reject"
-                ? "Payment rejected."
-                : "Order marked as failed.",
-        );
+        let body: Record<string, unknown> = {};
+        if (action === "reject" || action === "fail") body = { reason: reason.trim() };
+        if (action === "refund") {
+          body = {
+            ...(refundAmount.trim() ? { amount: Number(refundAmount) } : {}),
+            ...(refundReference.trim() ? { reference: refundReference.trim() } : {}),
+          };
+        }
+        if (
+          supplierChecked &&
+          (action === "deliver" || action === "fail" || action === "refund")
+        ) {
+          body.supplierChecked = true;
+        }
+        const result = await apiFetch<OrderDetail & {
+          supplier_result?: { submitted?: boolean; error?: string; alreadySubmitted?: boolean; supplierStatus?: string };
+        }>(`/admin/orders/${order.id}/${action}`, {
+          method: "POST",
+          json: body,
+        });
+        const supplierResult = action === "confirm" ? result?.supplier_result : undefined;
+        if (supplierResult && supplierResult.submitted === false) {
+          toast(
+            `Payment confirmed, but supplier top-up failed: ${supplierResult.error || "unknown error"}. Use Retry supplier top-up below.`,
+            "error",
+          );
+        } else {
+          toast(
+            action === "confirm"
+              ? supplierResult?.submitted
+                ? `Payment confirmed. Supplier top-up submitted${supplierResult.supplierStatus ? ` (${supplierResult.supplierStatus})` : ""}.`
+                : "Payment confirmed. Order is ready for delivery."
+              : action === "deliver"
+                ? "Order marked as delivered."
+                : action === "reject"
+                  ? "Payment rejected."
+                  : action === "refund"
+                    ? "Refund recorded."
+                    : "Order marked as failed. Refund is now pending.",
+          );
+        }
       }
       setModalOpen(false);
       setAction(null);
@@ -195,6 +254,11 @@ export function OrderDetailClient() {
     ? order.supplier_order_ids.filter(Boolean)
     : [];
   const hasSupplier = Boolean(order.supplier_product_key || order.supplier_order_id || supplierOrderIds.length > 0);
+  const canRefund = order.status === "failed" && order.refund_status !== "refunded";
+  const canRetrySupplier =
+    order.status === "failed" &&
+    order.refund_status !== "refunded" &&
+    Boolean(order.supplier_id && order.supplier_product_key && order.player_id);
   const canSubmitSupplier =
     order.status === "confirmed" && Boolean(order.supplier_product_key) && !order.supplier_order_id && supplierOrderIds.length === 0;
   const canSyncSupplier = Boolean(order.supplier_order_id || supplierOrderIds.length > 0);
@@ -213,7 +277,11 @@ export function OrderDetailClient() {
         ? "Reject payment"
         : action === "deliver"
           ? "Mark delivered"
-          : "Mark failed";
+          : action === "fail"
+            ? "Mark failed"
+            : action === "retry"
+              ? "Retry supplier top-up"
+              : "Record refund";
 
   const actionConfig: Record<ActionKind, { title: string; description: string; tone: string }> = {
     confirm: {
@@ -233,8 +301,20 @@ export function OrderDetailClient() {
     },
     fail: {
       title: "Mark order as failed",
-      description: "Use this when the payment was confirmed but the top-up could not be completed.",
+      description: "Use this when the payment was confirmed but the top-up could not be completed. The refund is then marked as pending.",
       tone: "btn-danger-solid",
+    },
+    retry: {
+      title: "Retry supplier top-up",
+      description:
+        "The order is reopened as confirmed and sent to RechargeGames again with a new buyer reference. The server first verifies the previous supplier order failed, so the player cannot be topped up twice.",
+      tone: "btn-lime",
+    },
+    refund: {
+      title: "Record refund",
+      description:
+        "Record that the money was sent back to the customer. Leave the amount blank to record a full refund. This does not move money by itself.",
+      tone: "btn-lime",
     },
   };
 
@@ -297,6 +377,18 @@ export function OrderDetailClient() {
                     Mark failed
                   </button>
                 ) : null}
+                {canRetrySupplier ? (
+                  <button type="button" className="btn-secondary" onClick={() => void openAction("retry")}>
+                    <Icon name="refresh" />
+                    Retry supplier
+                  </button>
+                ) : null}
+                {canRefund ? (
+                  <button type="button" className="btn-primary" onClick={() => void openAction("refund")}>
+                    <Icon name="payments" />
+                    Record refund
+                  </button>
+                ) : null}
               </div>
             </div>
 
@@ -330,6 +422,32 @@ export function OrderDetailClient() {
                     ]
                   : []),
                 { label: "Delivered at", value: order.completed_at ? formatDateTime(order.completed_at) : "—" },
+                ...(order.refund_status && order.refund_status !== "none"
+                  ? [
+                      {
+                        label: "Refund status",
+                        value:
+                          order.refund_status === "refunded"
+                            ? "Refunded"
+                            : order.refund_status === "pending"
+                              ? "Pending refund"
+                              : order.refund_status,
+                      },
+                      ...(order.refund_status === "refunded"
+                        ? [
+                            {
+                              label: "Refund amount",
+                              value:
+                                order.refund_amount === null || order.refund_amount === undefined
+                                  ? "—"
+                                  : formatBDT(Number(order.refund_amount)),
+                            },
+                            { label: "Refund reference", value: order.refund_reference || "—", mono: true },
+                            { label: "Refunded at", value: order.refunded_at ? formatDateTime(order.refunded_at) : "—" },
+                          ]
+                        : []),
+                    ]
+                  : []),
               ].map((row) => (
                 <div key={row.label} className="rounded border border-border bg-midnight-ink p-sm">
                   <dt className="font-label text-label-sm text-secondary-text">{row.label}</dt>
@@ -496,6 +614,18 @@ export function OrderDetailClient() {
                     <dd className="text-on-danger-container break-words">{order.supplier_failure_reason}</dd>
                   </div>
                 ) : null}
+                {order.supplier_attempt && Number(order.supplier_attempt) > 1 ? (
+                  <div>
+                    <dt className="font-label text-label-sm text-secondary-text">Supplier attempt</dt>
+                    <dd className="text-primary-text">#{order.supplier_attempt}</dd>
+                  </div>
+                ) : null}
+                {order.supplier_failed_parts && Number(order.supplier_failed_parts) > 0 ? (
+                  <div>
+                    <dt className="font-label text-label-sm text-secondary-text">Failed parts</dt>
+                    <dd className="text-on-danger-container">{order.supplier_failed_parts}</dd>
+                  </div>
+                ) : null}
               </dl>
               {canSubmitSupplier || canSyncSupplier ? (
                 <div className="flex flex-wrap items-center gap-sm mt-xs">
@@ -581,8 +711,80 @@ export function OrderDetailClient() {
             This action is recorded in the order audit trail.
           </p>
         ) : null}
+
+        {action === "retry" ? (
+          <p className="font-body text-body-sm text-secondary-text">
+            Only use this after checking the order is still failed at the supplier. Previous supplier order IDs:{" "}
+            <span className="font-mono text-mono-sm text-primary-text">
+              {supplierOrderIds.length > 0 ? supplierOrderIds.join(", ") : order.supplier_order_id || "none recorded"}
+            </span>
+            .
+          </p>
+        ) : null}
+
+        {action === "refund" ? (
+          <div className="flex flex-col gap-md">
+            <div>
+              <label className="field-label" htmlFor="refund-amount">
+                Refund amount (BDT)
+              </label>
+              <input
+                id="refund-amount"
+                type="number"
+                min={0.01}
+                max={amount}
+                step="0.01"
+                className="input"
+                value={refundAmount}
+                onChange={(event) => setRefundAmount(event.target.value)}
+                placeholder={`Full amount: ${formatBDT(amount)}`}
+              />
+            </div>
+            <div>
+              <label className="field-label" htmlFor="refund-reference">
+                Refund transaction ID (optional)
+              </label>
+              <input
+                id="refund-reference"
+                type="text"
+                className="input"
+                value={refundReference}
+                onChange={(event) => setRefundReference(event.target.value)}
+                placeholder="bKash / Nagad / bank transaction ID"
+                maxLength={100}
+              />
+            </div>
+            {hasSupplier ? <SupplierCheckedField checked={supplierChecked} onChange={setSupplierChecked} /> : null}
+          </div>
+        ) : null}
+
+        {hasSupplier && (action === "deliver" || action === "fail") ? (
+          <div className="mt-md">
+            <SupplierCheckedField checked={supplierChecked} onChange={setSupplierChecked} />
+          </div>
+        ) : null}
       </Modal>
 
     </div>
+  );
+}
+
+function SupplierCheckedField({
+  checked,
+  onChange,
+}: {
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+}) {
+  return (
+    <label className="flex items-start gap-sm font-body text-body-sm text-secondary-text cursor-pointer">
+      <input
+        type="checkbox"
+        checked={checked}
+        onChange={(event) => onChange(event.target.checked)}
+        className="mt-0.5 h-4 w-4 accent-[var(--color-primary)]"
+      />
+      <span>I checked the supplier panel and confirmed the supplier order is settled.</span>
+    </label>
   );
 }

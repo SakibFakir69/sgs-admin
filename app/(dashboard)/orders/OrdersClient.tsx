@@ -34,6 +34,13 @@ const METHODS = [
   { value: "bank", label: "Bank" },
 ];
 
+const REFUND_FILTERS = [
+  { value: "", label: "All refund states" },
+  { value: "none", label: "No refund" },
+  { value: "pending", label: "Refund pending" },
+  { value: "refunded", label: "Refunded" },
+];
+
 export function OrdersClient() {
   const searchParams = useSearchParams();
   usePageTitle("Orders");
@@ -42,6 +49,7 @@ export function OrdersClient() {
   const status = STATUS_TABS.some((tab) => tab.key === statusParam) ? statusParam : "all";
   const [searchInput, setSearchInput] = useSearchParamState("search");
   const [method, setMethod] = useSearchParamState("method");
+  const [refundStatus, setRefundStatus] = useSearchParamState("refundStatus");
   const [page, setPage] = useState(1);
   const search = useDebouncedValue(searchInput.trim(), 350);
   const [result, setResult] = useState<Paginated<Order> | null>(null);
@@ -58,6 +66,7 @@ export function OrdersClient() {
             status,
             search: search || undefined,
             paymentMethod: method || undefined,
+            refundStatus: refundStatus || undefined,
             page,
             limit: 20,
           })}`,
@@ -69,7 +78,7 @@ export function OrdersClient() {
         setLoading(false);
       }
     },
-    [status, search, method, page],
+    [status, search, method, refundStatus, page],
   );
 
   useEffect(() => {
@@ -78,7 +87,7 @@ export function OrdersClient() {
 
   useEffect(() => {
     setPage(1);
-  }, [status, search, method]);
+  }, [status, search, method, refundStatus]);
 
   useEffect(() => {
     const handler = () => void load(true);
@@ -135,10 +144,22 @@ export function OrdersClient() {
         <select
           value={method}
           onChange={(event) => setMethod(event.target.value)}
-          className="select md:w-48"
+          className="select md:w-44"
           aria-label="Filter by payment method"
         >
           {METHODS.map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.label}
+            </option>
+          ))}
+        </select>
+        <select
+          value={refundStatus}
+          onChange={(event) => setRefundStatus(event.target.value)}
+          className="select md:w-44"
+          aria-label="Filter by refund state"
+        >
+          {REFUND_FILTERS.map((option) => (
             <option key={option.value} value={option.value}>
               {option.label}
             </option>
@@ -178,8 +199,8 @@ export function OrdersClient() {
                         icon="shopping_bag"
                         title="No orders found"
                         description={
-                          search || method
-                            ? "Try a different search term or payment method filter."
+                          search || method || refundStatus
+                            ? "Try a different search term, payment method or refund filter."
                             : "Orders will appear here as customers check out."
                         }
                       />
@@ -221,7 +242,19 @@ export function OrdersClient() {
                         </p>
                       </td>
                       <td>
-                        <StatusBadge status={order.status} method={order.payment_method ?? undefined} />
+                        <div className="flex flex-col items-start gap-xs">
+                          <StatusBadge status={order.status} method={order.payment_method ?? undefined} />
+                          {order.refund_status === "pending" ? (
+                            <span className="badge badge-warning">Refund pending</span>
+                          ) : order.refund_status === "refunded" ? (
+                            <span className="badge badge-info">
+                              Refunded
+                              {order.refund_amount !== null && order.refund_amount !== undefined
+                                ? ` ${formatBDT(Number(order.refund_amount))}`
+                                : ""}
+                            </span>
+                          ) : null}
+                        </div>
                       </td>
                       <td className="whitespace-nowrap font-body text-body-sm text-secondary-text">
                         {formatDateTime(order.created_at)}

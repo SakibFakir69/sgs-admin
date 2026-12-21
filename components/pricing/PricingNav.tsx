@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils";
 const TABS: Array<{ href: string; label: string; icon: IconName; exact?: boolean }> = [
   { href: "/pricing", label: "All Games Pricing", icon: "tune", exact: true },
   { href: "/pricing/supplier-catalog", label: "Supplier Catalog", icon: "inventory_2" },
+  { href: "/pricing/supplier-account", label: "Supplier Account", icon: "account_balance_wallet" },
   { href: "/pricing/exchange-rates", label: "Exchange Rates", icon: "monitoring" },
   { href: "/pricing/history", label: "Pricing History", icon: "history" },
 ];
