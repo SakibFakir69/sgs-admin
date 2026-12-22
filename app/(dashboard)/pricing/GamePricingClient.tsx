@@ -391,7 +391,13 @@ function GameDetail({ gameId, usdtRate, supplierReady }: { gameId: string; usdtR
       await updateSettings({ gameId: game.id, body }).unwrap();
       setMarginDraft(null);
       setModeDraft(null);
-      toast(marginChanged ? "Margin saved — automatic prices recalculated." : "Pricing settings saved.");
+      toast(
+        !marginChanged
+          ? "Pricing settings saved."
+          : usdtRate === null
+            ? "Margin saved. Prices are set once the USDT rate is set in Settings."
+            : "Margin saved — selling prices updated.",
+      );
     } catch (err) {
       toast(rtkErrorMessage(err, "Unable to save pricing settings."), "error");
     }
@@ -523,6 +529,15 @@ function GameDetail({ gameId, usdtRate, supplierReady }: { gameId: string; usdtR
             Saving a margin sets the selling price of every Auto package, and every package with no price yet, in the regions switched on for {game.name}. Manual prices stay as they are.
           </p>
         </header>
+        {usdtRate === null ? (
+          <p className="rounded border border-warning/40 bg-warning-container p-sm font-body text-body-sm text-on-warning-container">
+            No USDT to BDT rate is set, so the margin is saved but no selling price or profit can be worked out yet.{" "}
+            <Link href="/settings#supplier-pricing" className="underline font-label text-label-md">
+              Set the rate in Settings
+            </Link>{" "}
+            and every game is priced at once.
+          </p>
+        ) : null}
         <div className="grid grid-cols-1 md:grid-cols-[200px_minmax(0,1fr)_minmax(0,1fr)] gap-md items-start">
           <div>
             <label className="field-label" htmlFor="pricing-margin">
