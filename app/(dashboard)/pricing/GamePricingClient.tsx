@@ -520,7 +520,7 @@ function GameDetail({ gameId, usdtRate, supplierReady }: { gameId: string; usdtR
         <header>
           <h3 className="section-title">Profit margin</h3>
           <p className="section-subtitle">
-            Changing the margin recalculates every Auto package of {game.name}. Manual packages keep their price.
+            Saving a margin sets the selling price of every Auto package, and every package with no price yet, in the regions switched on for {game.name}. Manual prices stay as they are.
           </p>
         </header>
         <div className="grid grid-cols-1 md:grid-cols-[200px_minmax(0,1fr)_minmax(0,1fr)] gap-md items-start">
