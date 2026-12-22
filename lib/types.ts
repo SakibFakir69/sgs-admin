@@ -855,3 +855,34 @@ export interface SupplierCompareResponse {
   truncated: boolean;
   issues: SupplierCompareIssue[];
 }
+
+export interface AnalyticsTotals {
+  orders: number;
+  units: number;
+  sales: number;
+  profit: number;
+}
+
+export interface GameAnalytics {
+  days: number;
+  gameId: string | null;
+  from: string;
+  to: string;
+  totals: AnalyticsTotals;
+  daily: Array<AnalyticsTotals & { date: string }>;
+  games: Array<
+    AnalyticsTotals & {
+      gameId: string | null;
+      name: string;
+      topProduct: { name: string; orders: number; units: number } | null;
+    }
+  >;
+  products: Array<
+    AnalyticsTotals & {
+      packageId: string | null;
+      name: string;
+      gameId: string | null;
+      gameName: string;
+    }
+  >;
+}

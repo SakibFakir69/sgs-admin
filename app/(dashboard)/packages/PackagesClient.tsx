@@ -547,7 +547,7 @@ export function PackagesClient() {
             />
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-md">
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-md">
             <div>
               <label className="field-label" htmlFor="pkg-price">Cost price</label>
               <input
@@ -582,17 +582,6 @@ export function PackagesClient() {
                 value={form.currency}
                 onChange={(event) => updateForm("currency", event.target.value)}
                 maxLength={3}
-              />
-            </div>
-            <div>
-              <label className="field-label" htmlFor="pkg-order">Display order</label>
-              <input
-                id="pkg-order"
-                type="number"
-                min={0}
-                className="input"
-                value={form.displayOrder}
-                onChange={(event) => updateForm("displayOrder", event.target.value)}
               />
             </div>
           </div>
