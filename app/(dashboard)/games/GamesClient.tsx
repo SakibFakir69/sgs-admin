@@ -199,8 +199,21 @@ export function GamesClient() {
     async (game: Game, next: boolean) => {
       setPendingToggles((prev) => ({ ...prev, [game.id]: true }));
       try {
-        await setGameActive({ id: game.id, active: next }).unwrap();
-        toast(next ? `${game.name} is now active.` : `${game.name} deactivated.`);
+        const result = (await setGameActive({ id: game.id, active: next }).unwrap()) as Game & {
+          packages_imported?: number;
+          sync_error?: string | null;
+        };
+        if (!next) {
+          toast(`${game.name} deactivated.`);
+        } else if (result.sync_error) {
+          toast(`${game.name} is now active, but importing its packages failed: ${result.sync_error}`, "error");
+        } else if (result.packages_imported) {
+          toast(
+            `${game.name} is now active. ${formatNumber(result.packages_imported)} package${result.packages_imported === 1 ? "" : "s"} imported: set prices in Pricing to put it on sale.`,
+          );
+        } else {
+          toast(`${game.name} is now active.`);
+        }
       } catch (err) {
         toast(rtkErrorMessage(err, "Unable to update game."), "error");
       } finally {

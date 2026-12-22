@@ -5,8 +5,15 @@ import { useEffect, useMemo, useState } from "react";
 import { Modal } from "@/components/ui/Modal";
 import { useToast } from "@/components/ui/Toast";
 import { apiFetch } from "@/lib/api";
-import type { SyncSummary } from "@/lib/types";
 import { formatNumber } from "@/lib/utils";
+
+/** Top-ups and subscriptions are listed by default; gift cards and the rest on request. */
+function kindOf(kind: string | undefined): "topup" | "subscription" | "other" {
+  const k = (kind ?? "topup").toLowerCase();
+  if (k === "topup" || k === "top-up" || k === "top_up") return "topup";
+  if (k.includes("subscri") || k.includes("membership") || k.includes("pass")) return "subscription";
+  return "other";
+}
 
 interface SupplierGame {
   slug: string;
@@ -19,8 +26,6 @@ interface SupplierGame {
 
 interface ImportResult {
   game: { id: string; name: string } | null;
-  sync: SyncSummary | null;
-  syncError: string | null;
 }
 
 /**
@@ -65,7 +70,7 @@ export function ImportSupplierGameDialog({
     const term = search.trim().toLowerCase();
     return (games ?? []).filter(
       (g) =>
-        (showGiftCards || g.kind === "topup") &&
+        (showGiftCards || kindOf(g.kind) !== "other") &&
         (!term || g.name.toLowerCase().includes(term) || g.slug.includes(term)),
     );
   }, [games, search, showGiftCards]);
@@ -77,14 +82,7 @@ export function ImportSupplierGameDialog({
         method: "POST",
         json: { slug: game.slug },
       });
-      if (result.syncError) {
-        toast(`${game.name} added, but importing its packages failed: ${result.syncError}`, "error");
-      } else {
-        const created = result.sync?.packagesCreated ?? 0;
-        toast(
-          `${game.name} added, switched off, with ${formatNumber(created)} package${created === 1 ? "" : "s"}. Add an image, turn it on, then set prices in Pricing.`,
-        );
-      }
+      toast(`${game.name} added, switched off. Add an image and turn it on: its packages come in then.`);
       setGames(null);
       onImported(result.game?.id ?? null);
     } catch (err) {
@@ -99,7 +97,7 @@ export function ImportSupplierGameDialog({
       open={open}
       onClose={onClose}
       title="Add a game from RechargeGames"
-      description="The game is added switched off, with its Bangladesh and global packages imported switched off and with no price."
+      description="The game is added switched off. When you turn it on, its Bangladesh and global packages come in, switched off and with no price."
       size="lg"
     >
       <div className="flex flex-col gap-sm">
@@ -114,7 +112,7 @@ export function ImportSupplierGameDialog({
           />
           <label className="flex items-center gap-xs font-body text-body-sm text-secondary-text">
             <input type="checkbox" checked={showGiftCards} onChange={(e) => setShowGiftCards(e.target.checked)} />
-            Show gift cards
+            Show gift cards and others
           </label>
         </div>
         {loadError ? (
@@ -132,7 +130,8 @@ export function ImportSupplierGameDialog({
                 <li key={g.slug} className="flex flex-wrap items-center gap-sm px-md py-sm">
                   <div className="min-w-0 flex-1">
                     <p className="font-label text-label-md text-primary-text">
-                      {g.name} <span className="font-mono text-mono-sm text-secondary-text">{g.slug}</span>
+                      {g.name} <span className="font-mono text-mono-sm text-secondary-text">{g.slug}</span>{" "}
+                        {kindOf(g.kind) === "subscription" ? <span className="badge-info">Subscription</span> : kindOf(g.kind) === "other" ? <span className="badge-neutral">{g.kind}</span> : null}
                     </p>
                     <p className="font-body text-body-sm text-secondary-text truncate">
                       {g.products !== null ? `${formatNumber(g.products)} packs` : "Packs: —"}
