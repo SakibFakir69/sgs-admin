@@ -6,6 +6,7 @@ import { useSearchParams } from "next/navigation";
 import { BrandMark, Icon } from "@/components/ui/Icon";
 import { API_URL } from "@/lib/api";
 import { createClient } from "@/lib/supabase/client";
+import { safeRedirectPath } from "@/lib/safe-redirect";
 
 const ERROR_COPY: Record<string, string> = {
   forbidden: "This account does not have admin access. Only active admin and super admin accounts can enter this console.",
@@ -17,8 +18,8 @@ const ERROR_COPY: Record<string, string> = {
 };
 
 function safeNext(next: string | null): string {
-  if (!next || !next.startsWith("/") || next.startsWith("//") || next.startsWith("/login")) return "/";
-  return next;
+  const path = safeRedirectPath(next);
+  return path.startsWith("/login") ? "/" : path;
 }
 
 export function LoginForm() {

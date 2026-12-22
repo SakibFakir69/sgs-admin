@@ -1,19 +1,33 @@
 import { NextResponse, type NextRequest } from "next/server";
 
+import { safeRedirectPath } from "@/lib/safe-redirect";
 import { createClient } from "@/lib/supabase/server";
 
+/**
+ * Where to send the admin after sign-in. A configured SITE_URL wins, so a
+ * spoofed X-Forwarded-Host cannot choose the host. Without it, the forwarded
+ * host is used only behind Vercel, which sets that header itself.
+ */
 function getRedirectOrigin(request: NextRequest) {
+  const configured = process.env.SITE_URL ?? process.env.NEXT_PUBLIC_SITE_URL;
+  if (configured) {
+    try {
+      return new URL(configured).origin;
+    } catch {
+      // Fall through to the request origin.
+    }
+  }
   const forwardedHost = request.headers.get("x-forwarded-host");
-  const forwardedProto = request.headers.get("x-forwarded-proto") ?? "https";
-  if (process.env.NODE_ENV !== "development" && forwardedHost) {
+  if (process.env.VERCEL && forwardedHost) {
+    const forwardedProto = request.headers.get("x-forwarded-proto") ?? "https";
     return `${forwardedProto}://${forwardedHost}`;
   }
   return new URL(request.url).origin;
 }
 
 function safeNext(next: string | null): string {
-  if (!next || !next.startsWith("/") || next.startsWith("//")) return "/";
-  return next;
+  const path = safeRedirectPath(next);
+  return path.startsWith("/login") ? "/" : path;
 }
 
 export async function GET(request: NextRequest) {
