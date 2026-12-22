@@ -17,15 +17,8 @@ import {
 } from "@/components/ui/Primitives";
 import { useToast } from "@/components/ui/Toast";
 import { apiFetch, buildQuery, usePageTitle } from "@/lib/api";
-import type {
-  CustomerDetailResponse,
-  Order,
-  Paginated,
-  SupportTicket,
-} from "@/lib/types";
+import type { CustomerDetailResponse, Order, Paginated } from "@/lib/types";
 import { cn, formatBDT, formatDate, formatDateTime, formatNumber } from "@/lib/utils";
-
-type TabKey = "orders" | "support";
 
 export function CustomerDetailClient() {
   const params = useParams<{ id: string }>();
@@ -36,13 +29,9 @@ export function CustomerDetailClient() {
   const [detail, setDetail] = useState<CustomerDetailResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [tab, setTab] = useState<TabKey>("orders");
   const [ordersPage, setOrdersPage] = useState(1);
-  const [supportPage, setSupportPage] = useState(1);
   const [orders, setOrders] = useState<Paginated<Order> | null>(null);
   const [ordersLoading, setOrdersLoading] = useState(false);
-  const [support, setSupport] = useState<Paginated<SupportTicket> | null>(null);
-  const [supportLoading, setSupportLoading] = useState(false);
   const [statusSaving, setStatusSaving] = useState(false);
   const [confirmStatus, setConfirmStatus] = useState<"active" | "suspended" | null>(null);
 
@@ -80,37 +69,18 @@ export function CustomerDetailClient() {
     }
   }, [id, ordersPage]);
 
-  const loadSupport = useCallback(async () => {
-    setSupportLoading(true);
-    try {
-      const data = await apiFetch<Paginated<SupportTicket>>(
-        `/admin/customers/${id}/support${buildQuery({ page: supportPage, limit: 10 })}`,
-      );
-      setSupport(data);
-    } catch {
-      setSupport({ data: [], pagination: { page: 1, limit: 10, total: 0, totalPages: 0 } });
-    } finally {
-      setSupportLoading(false);
-    }
-  }, [id, supportPage]);
-
   useEffect(() => {
-    if (tab === "orders") void loadOrders();
-  }, [tab, loadOrders]);
-
-  useEffect(() => {
-    if (tab === "support") void loadSupport();
-  }, [tab, loadSupport]);
+    void loadOrders();
+  }, [loadOrders]);
 
   useEffect(() => {
     const handler = () => {
       void loadDetail(true);
-      if (tab === "orders") void loadOrders();
-      if (tab === "support") void loadSupport();
+      void loadOrders();
     };
     window.addEventListener("sgs:refresh", handler);
     return () => window.removeEventListener("sgs:refresh", handler);
-  }, [loadDetail, loadOrders, loadSupport, tab]);
+  }, [loadDetail, loadOrders]);
 
   async function updateStatus(next: "active" | "suspended") {
     if (!detail) return;
@@ -207,7 +177,17 @@ export function CustomerDetailClient() {
         <StatCard label="Total orders" value={formatNumber(stats.totalOrders)} icon="shopping_bag" accent="violet" />
         <StatCard label="Delivered orders" value={formatNumber(stats.deliveredOrders)} icon="local_shipping" accent="lime" />
         <StatCard label="Total spent" value={formatBDT(stats.totalSpent)} icon="payments" accent="info" />
-        <StatCard label="Support tickets" value={formatNumber(stats.supportTickets)} icon="support_agent" accent="warning" />
+        <StatCard
+          label="Support messages"
+          value={formatNumber(stats.supportMessages ?? 0)}
+          icon="support_agent"
+          accent="warning"
+          hint={
+            <Link href={`/support?user=${encodeURIComponent(customer.id)}`} className="text-voltage-violet hover:underline">
+              Open chat →
+            </Link>
+          }
+        />
       </section>
 
       <section className="grid grid-cols-1 xl:grid-cols-[280px_1fr] gap-md">
@@ -233,31 +213,17 @@ export function CustomerDetailClient() {
         </aside>
 
         <div className="min-w-0 flex flex-col gap-md">
-          <div className="flex flex-wrap items-center gap-xs border-b border-border">
-            {(
-              [
-                { key: "orders", label: "Order history", icon: "shopping_bag" },
-                { key: "support", label: "Support history", icon: "support_agent" },
-              ] as const
-            ).map((item) => (
-              <button
-                key={item.key}
-                type="button"
-                onClick={() => setTab(item.key)}
-                className={cn(
-                  "inline-flex items-center gap-xs px-md py-sm font-label text-label-md border-b-2 transition-colors cursor-pointer",
-                  tab === item.key
-                    ? "border-voltage-violet text-primary-text"
-                    : "border-transparent text-secondary-text hover:text-primary-text",
-                )}
-              >
-                <Icon name={item.icon} />
-                {item.label}
-              </button>
-            ))}
+          <div className="flex flex-wrap items-center justify-between gap-sm">
+            <h2 className="section-title flex items-center gap-xs">
+              <Icon name="shopping_bag" />
+              Order history
+            </h2>
+            <Link href={`/support?user=${encodeURIComponent(customer.id)}`} className="btn-secondary btn-sm">
+              <Icon name="chat" />
+              Open chat
+            </Link>
           </div>
 
-          {tab === "orders" ? (
             <div className="table-shell">
               <div className="overflow-x-auto">
                 <table className="data-table">
@@ -319,69 +285,6 @@ export function CustomerDetailClient() {
                 />
               ) : null}
             </div>
-          ) : (
-            <div className="table-shell">
-              <div className="overflow-x-auto">
-                <table className="data-table">
-                  <thead>
-                    <tr>
-                      <th>Subject</th>
-                      <th>Status</th>
-                      <th>Created</th>
-                      <th />
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {supportLoading ? (
-                      Array.from({ length: 4 }).map((_, i) => (
-                        <tr key={i}>
-                          <td colSpan={4} className="p-md">
-                            <div className="skeleton h-4 w-full" />
-                          </td>
-                        </tr>
-                      ))
-                    ) : !support || support.data.length === 0 ? (
-                      <tr>
-                        <td colSpan={4}>
-                          <EmptyState icon="support_agent" title="No support tickets" description="This customer has not opened any tickets." />
-                        </td>
-                      </tr>
-                    ) : (
-                      support.data.map((ticket) => (
-                        <tr key={ticket.id}>
-                          <td>
-                            <p className="font-label text-label-md text-primary-text">{ticket.subject}</p>
-                            <p className="truncate font-body text-body-sm text-secondary-text max-w-[320px]">{ticket.message}</p>
-                          </td>
-                          <td>
-                            <span className={cn("badge", ticket.status === "resolved" ? "badge-success" : ticket.status === "open" ? "badge-warning" : "badge-info")}>
-                              {ticket.status.replace("_", " ")}
-                            </span>
-                          </td>
-                          <td className="whitespace-nowrap text-secondary-text">{formatDateTime(ticket.created_at)}</td>
-                          <td>
-                            <Link href={`/support/${ticket.id}`} className="btn-secondary btn-sm">
-                              Open
-                            </Link>
-                          </td>
-                        </tr>
-                      ))
-                    )}
-                  </tbody>
-                </table>
-              </div>
-              {support ? (
-                <Pagination
-                  page={support.pagination.page}
-                  limit={support.pagination.limit}
-                  total={support.pagination.total}
-                  onPageChange={(next) => {
-                    if (next >= 1) setSupportPage(next);
-                  }}
-                />
-              ) : null}
-            </div>
-          )}
         </div>
       </section>
 

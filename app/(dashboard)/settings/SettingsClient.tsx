@@ -14,6 +14,8 @@ import { apiFetch, usePageTitle } from "@/lib/api";
 import type { AdminSettings, AdminSettingsUpdatePayload } from "@/lib/types";
 import { formatDateTime } from "@/lib/utils";
 
+import { SupplierPricingCard } from "./SupplierPricingCard";
+
 interface SettingsFormState {
   siteName: string;
   supportEmail: string;
@@ -138,7 +140,7 @@ export function SettingsClient() {
     <div className="flex flex-col gap-lg lg:gap-xl">
       <PageHeader
         title="Settings"
-        subtitle="Storefront identity, order numbering and notification defaults."
+        subtitle="Supplier pricing, storefront identity, order numbering and notification defaults."
         actions={
           <button type="button" className="btn-secondary" onClick={() => void load(true)} disabled={loading}>
             <Icon name="refresh" className={loading ? "animate-spin" : undefined} />
@@ -155,6 +157,8 @@ export function SettingsClient() {
           </p>
         </div>
       ) : null}
+
+      <SupplierPricingCard />
 
       <form onSubmit={handleSubmit} className="flex flex-col gap-md">
         <section className="card card-pad flex flex-col gap-md">

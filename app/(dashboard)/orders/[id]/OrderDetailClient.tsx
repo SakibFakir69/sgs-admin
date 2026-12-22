@@ -252,19 +252,27 @@ export function OrderDetailClient() {
   const cost = order.cost_price === null || order.cost_price === undefined ? null : Number(order.cost_price);
   const canConfirm = order.status === "submitted";
   const canReject = order.status === "submitted" || order.status === "pending";
-  const canDeliver = order.status === "confirmed";
-  const canFail = order.status === "confirmed";
   const supplierOrderIds = Array.isArray(order.supplier_order_ids)
     ? order.supplier_order_ids.filter(Boolean)
     : [];
   const hasSupplier = Boolean(order.supplier_product_key || order.supplier_order_id || supplierOrderIds.length > 0);
+  // Orders linked to RechargeGames may only be delivered once the supplier
+  // reports delivery; the server answers 409 otherwise.
+  const supplierLinked = Boolean(order.supplier_product_key);
+  const supplierStatus = (order.supplier_status ?? "").toLowerCase();
+  const supplierDelivered = supplierStatus === "delivered";
+  const supplierSubmitted = Boolean(order.supplier_order_id || supplierOrderIds.length > 0);
+  const supplierFailed = ["failed", "partially_failed", "rejected", "cancelled", "canceled", "refunded", "error"].includes(supplierStatus);
+  const supplierBlocked = supplierLinked && !supplierDelivered;
+  const canDeliver = order.status === "confirmed" && !supplierBlocked;
+  const canFail = order.status === "confirmed";
   const canRefund = order.status === "failed" && order.refund_status !== "refunded";
   const canRetrySupplier =
-    order.status === "failed" &&
     order.refund_status !== "refunded" &&
-    Boolean(order.supplier_id && order.supplier_product_key && order.player_id);
-  const canSubmitSupplier =
-    order.status === "confirmed" && Boolean(order.supplier_product_key) && !order.supplier_order_id && supplierOrderIds.length === 0;
+    Boolean(order.supplier_id && order.supplier_product_key && order.player_id) &&
+    (order.status === "failed" || (order.status === "confirmed" && supplierSubmitted && supplierFailed));
+  const canSubmitSupplier = order.status === "confirmed" && supplierLinked && !supplierSubmitted;
+  const supplierNeedsAction = order.status === "confirmed" && supplierLinked && (supplierFailed || !supplierSubmitted);
   const canSyncSupplier = Boolean(order.supplier_order_id || supplierOrderIds.length > 0);
   const supplierStatusTone =
     order.supplier_status === "delivered"
@@ -300,7 +308,9 @@ export function OrderDetailClient() {
     },
     deliver: {
       title: "Deliver order",
-      description: "Mark this manual top-up as delivered. Make sure the customer's game account has been topped up.",
+      description: supplierLinked
+        ? "RechargeGames reports this top-up as delivered. Mark the order delivered to complete it."
+        : "Mark this manual top-up as delivered. Make sure the customer's game account has been topped up.",
       tone: "btn-lime",
     },
     fail: {
@@ -381,6 +391,17 @@ export function OrderDetailClient() {
                     Mark failed
                   </button>
                 ) : null}
+                {canSubmitSupplier ? (
+                  <button
+                    type="button"
+                    className="btn-primary"
+                    onClick={() => void submitToSupplier()}
+                    disabled={supplierAction !== null}
+                  >
+                    <Icon name="send" />
+                    {supplierAction === "submit" ? "Submitting…" : "Send to supplier"}
+                  </button>
+                ) : null}
                 {canRetrySupplier ? (
                   <button type="button" className="btn-secondary" onClick={() => void openAction("retry")}>
                     <Icon name="refresh" />
@@ -395,6 +416,44 @@ export function OrderDetailClient() {
                 ) : null}
               </div>
             </div>
+
+            {order.status === "confirmed" && supplierBlocked ? (
+              <div
+                role="status"
+                className={cn(
+                  "flex items-start gap-sm rounded border p-sm font-body text-body-sm",
+                  supplierNeedsAction
+                    ? "border-danger/40 bg-danger-container text-on-danger-container"
+                    : "border-info/30 bg-info-container text-on-info-container",
+                )}
+              >
+                <Icon name={supplierNeedsAction ? "error" : "schedule"} className="text-title-md shrink-0 mt-[2px]" />
+                <div className="min-w-0">
+                  {supplierFailed ? (
+                    <>
+                      <p className="font-label text-label-md">RechargeGames could not deliver this top-up.</p>
+                      <p className="break-words">
+                        Reason: {order.supplier_failure_reason || "No reason was given by the supplier."}
+                      </p>
+                      <p className="mt-xs">Retry the supplier, or mark the order failed so the customer can be refunded.</p>
+                    </>
+                  ) : !supplierSubmitted ? (
+                    <>
+                      <p className="font-label text-label-md">The supplier has not accepted this order yet.</p>
+                      {order.supplier_failure_reason ? <p className="break-words">Last error: {order.supplier_failure_reason}</p> : null}
+                      <p className="mt-xs">Send it to the supplier, or mark it failed so the customer can be refunded.</p>
+                    </>
+                  ) : (
+                    <>
+                      <p className="font-label text-label-md">
+                        Waiting for RechargeGames to deliver ({supplierStatus.replace(/_/g, " ") || "pending"}).
+                      </p>
+                      <p>Mark delivered becomes available once the supplier confirms delivery. Use Sync supplier status to check now.</p>
+                    </>
+                  )}
+                </div>
+              </div>
+            ) : null}
 
             <dl className="grid grid-cols-1 sm:grid-cols-2 gap-sm">
               {[
@@ -419,6 +478,9 @@ export function OrderDetailClient() {
                         label: "Supplier status",
                         value: order.supplier_status ? order.supplier_status.replace(/_/g, " ") : "Not submitted",
                       },
+                      ...(order.supplier_failure_reason
+                        ? [{ label: "Supplier failure reason", value: order.supplier_failure_reason }]
+                        : []),
                       {
                         label: "Supplier order ID",
                         value: supplierOrderIds.length > 0 ? supplierOrderIds.join(", ") : order.supplier_order_id || "—",
@@ -661,7 +723,7 @@ export function OrderDetailClient() {
               {order.status === "confirmed" && order.supplier_product_key ? (
                 <p className="font-body text-body-sm text-secondary-text">
                   Auto top-up is linked to this order. Confirming payment submits it to RechargeGames; delivery updates arrive by webhook.
-                  You can still fulfil manually with Mark delivered or Mark failed.
+                  It can only be marked delivered after the supplier reports it delivered — otherwise retry it or mark it failed.
                 </p>
               ) : null}
             </article>

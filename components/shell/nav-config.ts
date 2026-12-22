@@ -23,24 +23,17 @@ export const NAV_SECTIONS: NavSection[] = [
     label: "Operations",
     items: [
       { href: "/orders", label: "Orders", icon: "shopping_bag", badge: (c) => c.orders.attention },
-      { href: "/games", label: "Games", icon: "sports_esports" },
-      { href: "/packages", label: "Packages", icon: "diamond" },
       { href: "/payments", label: "Payments", icon: "payments", badge: (c) => c.orders.submitted },
       { href: "/customers", label: "Customers", icon: "group" },
-      { href: "/support", label: "Support", icon: "support_agent", badge: (c) => c.support.open },
+      { href: "/support", label: "Support", icon: "support_agent", badge: (c) => c.support?.unread ?? 0 },
     ],
   },
   {
-    label: "Pricing Management",
+    label: "Catalog",
     items: [
-      { href: "/pricing", label: "All Games Pricing", icon: "tune", exact: true },
-      { href: "/pricing/supplier-catalog", label: "Supplier Catalog", icon: "inventory_2" },
-      {
-        href: "/pricing/supplier-account",
-        label: "Supplier Account",
-        icon: "account_balance_wallet",
-      },
-      { href: "/pricing/exchange-rates", label: "Exchange Rates", icon: "monitoring" },
+      { href: "/games", label: "Games", icon: "sports_esports" },
+      { href: "/pricing", label: "Game Pricing", icon: "tune", exact: true },
+      { href: "/packages", label: "Packages", icon: "diamond" },
       { href: "/pricing/history", label: "Pricing History", icon: "history" },
     ],
   },
@@ -58,6 +51,7 @@ export const NAV_SECTIONS: NavSection[] = [
     items: [
       { href: "/finance/purchases", label: "Purchases", icon: "add_shopping_cart" },
       { href: "/finance/supplier-balance", label: "Supplier Spend", icon: "account_balance" },
+      { href: "/pricing/supplier-account", label: "Supplier Orders", icon: "account_balance_wallet" },
       { href: "/finance/expenses", label: "Expenses", icon: "receipt_long" },
       { href: "/finance/investments", label: "Investments", icon: "savings" },
       { href: "/finance/profit-loss", label: "Profit & Loss", icon: "monitoring" },

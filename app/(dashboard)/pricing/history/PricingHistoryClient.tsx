@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 
-import { PricingNav } from "@/components/pricing/PricingNav";
 import { Icon } from "@/components/ui/Icon";
 import { EmptyState, ErrorState, PageHeader, Pagination, TableLoading } from "@/components/ui/Primitives";
 import { apiFetch, buildQuery, errorMessage, usePageTitle } from "@/lib/api";
@@ -36,6 +35,7 @@ const ACTION_OPTIONS = [
   "package_available_again",
   "supplier_price_updated",
   "supplier_sync_completed",
+  "usdt_rate_updated",
 ];
 
 const SOURCE_OPTIONS = [
@@ -50,7 +50,7 @@ const FIELD_LABELS: Record<string, string> = {
   sellingPrice: "Selling price",
   price: "Cost price",
   supplierPrice: "Supplier price",
-  exchangeRate: "Exchange rate",
+  usdtRate: "USDT → BDT rate",
   profitMargin: "Profit margin",
   pricingMode: "Pricing mode",
   isActive: "Active",
@@ -61,6 +61,9 @@ const FIELD_LABELS: Record<string, string> = {
 };
 
 const PRICE_FIELDS = new Set(["sellingPrice", "price"]);
+
+/** Legacy per-game exchange rates no longer exist; hide them from old entries. */
+const HIDDEN_FIELDS = new Set(["exchangeRate", "exchange_rate"]);
 
 function formatFieldValue(key: string, value: unknown): string {
   if (value === null || value === undefined || value === "") return "—";
@@ -84,7 +87,7 @@ function summarizeChanges(entry: PricingHistoryEntry): Array<{ label: string; te
   const keys = Array.from(new Set([...Object.keys(oldValues), ...Object.keys(newValues)]));
   const changes: Array<{ label: string; text: string }> = [];
   for (const key of keys) {
-    if (!(key in newValues)) continue;
+    if (!(key in newValues) || HIDDEN_FIELDS.has(key)) continue;
     const before = oldValues[key];
     const after = newValues[key];
     const beforeText = formatFieldValue(key, before);
@@ -204,8 +207,6 @@ export function PricingHistoryClient() {
           </button>
         }
       />
-
-      <PricingNav />
 
       <div className="card card-pad grid grid-cols-1 md:grid-cols-2 xl:grid-cols-[1fr_1fr_1fr_1fr_auto] gap-sm items-end">
         <div>

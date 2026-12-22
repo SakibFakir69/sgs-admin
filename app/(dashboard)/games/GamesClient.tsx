@@ -1,17 +1,35 @@
-/* eslint-disable @next/next/no-img-element */
 "use client";
 
-import { useEffect, useMemo, useState, type FormEvent } from "react";
-import { useSearchParams } from "next/navigation";
+import { memo, useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import Link from "next/link";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 
+import { GameImage } from "@/components/ui/GameImage";
 import { ConfirmDialog, Modal } from "@/components/ui/Modal";
-import { Icon } from "@/components/ui/Icon";
-import { EmptyState, ErrorState, LoadingCard, PageHeader } from "@/components/ui/Primitives";
+import { Icon, type IconName } from "@/components/ui/Icon";
+import { EmptyState, ErrorState, PageHeader } from "@/components/ui/Primitives";
+import { Switch } from "@/components/ui/Switch";
 import { useToast } from "@/components/ui/Toast";
 import { apiFetch, usePageTitle, useSearchParamState } from "@/lib/api";
-import { rtkErrorMessage, useGetGamesQuery } from "@/lib/redux/api";
+import { rtkErrorMessage, useGetGamesQuery, useSetGameActiveMutation } from "@/lib/redux/api";
 import type { Game } from "@/lib/types";
-import { cn, slugify } from "@/lib/utils";
+import { cn, formatNumber, slugify } from "@/lib/utils";
+
+type StatusFilter = "all" | "active" | "inactive";
+
+/** A game is live for customers only when it is both active and published. */
+export function isGameLive(game: Pick<Game, "is_active" | "is_published">): boolean {
+  return Boolean(game.is_active) && game.is_published !== false;
+}
+
+function packageCount(game: Game): number | null {
+  const value = game.package_count ?? game.packages_count;
+  return typeof value === "number" ? value : null;
+}
+
+function sortGames(list: Game[]): Game[] {
+  return [...list].sort((a, b) => a.display_order - b.display_order || a.name.localeCompare(b.name));
+}
 
 interface GameFormState {
   name: string;
@@ -37,8 +55,14 @@ const EMPTY_FORM: GameFormState = {
 
 export function GamesClient() {
   const searchParams = useSearchParams();
+  const router = useRouter();
+  const pathname = usePathname();
   const { toast } = useToast();
   usePageTitle("Games");
+  const statusParam = searchParams.get("status");
+  const status: StatusFilter = statusParam === "active" || statusParam === "inactive" ? statusParam : "all";
+  const [setGameActive] = useSetGameActiveMutation();
+  const [pendingToggles, setPendingToggles] = useState<Record<string, boolean>>({});
 
   const { data: gamesData, error: queryError, isFetching: loading, refetch } = useGetGamesQuery(undefined, {
     refetchOnMountOrArgChange: true,
@@ -75,7 +99,7 @@ export function GamesClient() {
     setModalOpen(true);
   }
 
-  function openEdit(game: Game) {
+  const openEdit = useCallback((game: Game) => {
     setEditing(game);
     setForm({
       name: game.name,
@@ -90,7 +114,7 @@ export function GamesClient() {
     setSlugTouched(true);
     setFile(null);
     setModalOpen(true);
-  }
+  }, []);
 
   function updateForm<K extends keyof GameFormState>(key: K, value: GameFormState[K]) {
     setForm((prev) => ({ ...prev, [key]: value }));
@@ -157,27 +181,39 @@ export function GamesClient() {
     }
   }
 
-  async function toggleActive(game: Game) {
-    setBusyId(game.id);
-    try {
-      await apiFetch(`/admin/games/${game.id}/${game.is_active ? "deactivate" : "activate"}`, {
-        method: "POST",
-        json: {},
-      });
-      toast(game.is_active ? "Game deactivated." : "Game activated.");
-      await refetch();
-    } catch (err) {
-      toast(err instanceof Error ? err.message : "Unable to update game.", "error");
-    } finally {
-      setBusyId(null);
-    }
-  }
+  const setStatus = useCallback(
+    (next: StatusFilter) => {
+      const params = new URLSearchParams(searchParams.toString());
+      if (next === "all") params.delete("status");
+      else params.set("status", next);
+      const qs = params.toString();
+      router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+    },
+    [pathname, router, searchParams],
+  );
 
-  async function move(game: Game, direction: -1 | 1) {
+  const toggleActive = useCallback(
+    async (game: Game, next: boolean) => {
+      setPendingToggles((prev) => ({ ...prev, [game.id]: true }));
+      try {
+        await setGameActive({ id: game.id, active: next }).unwrap();
+        toast(next ? `${game.name} is now active.` : `${game.name} deactivated.`);
+      } catch (err) {
+        toast(rtkErrorMessage(err, "Unable to update game."), "error");
+      } finally {
+        setPendingToggles((prev) => {
+          const copy = { ...prev };
+          delete copy[game.id];
+          return copy;
+        });
+      }
+    },
+    [setGameActive, toast],
+  );
+
+  const move = useCallback(async (game: Game, direction: -1 | 1) => {
     if (!games) return;
-    const sorted = [...games].sort(
-      (a, b) => a.display_order - b.display_order || a.name.localeCompare(b.name),
-    );
+    const sorted = sortGames(games);
     const index = sorted.findIndex((item) => item.id === game.id);
     const target = index + direction;
     if (target < 0 || target >= sorted.length) return;
@@ -192,7 +228,7 @@ export function GamesClient() {
     } finally {
       setBusyId(null);
     }
-  }
+  }, [games, refetch, toast]);
 
   async function confirmDelete() {
     if (!deleteTarget) return;
@@ -209,18 +245,32 @@ export function GamesClient() {
     }
   }
 
+  const counts = useMemo(() => {
+    const list = games ?? [];
+    const active = list.filter(isGameLive).length;
+    return { total: list.length, active, inactive: list.length - active };
+  }, [games]);
+
+  const sortedGames = useMemo(() => (games ? sortGames(games) : null), [games]);
+
   const filtered = useMemo(() => {
-    if (!games) return null;
+    if (!sortedGames) return null;
     const term = search.trim().toLowerCase();
-    return [...games]
-      .sort((a, b) => a.display_order - b.display_order || a.name.localeCompare(b.name))
-      .filter(
-        (game) =>
-          !term ||
-          game.name.toLowerCase().includes(term) ||
-          game.slug.toLowerCase().includes(term),
-      );
-  }, [games, search]);
+    return sortedGames.filter((game) => {
+      const live = isGameLive(game);
+      if (status === "active" && !live) return false;
+      if (status === "inactive" && live) return false;
+      return !term || game.name.toLowerCase().includes(term) || game.slug.toLowerCase().includes(term);
+    });
+  }, [sortedGames, search, status]);
+
+  // Reordering only makes sense against the full, unfiltered list.
+  const canReorder = status === "all" && !search.trim();
+  const orderIndex = useMemo(() => {
+    const map = new Map<string, number>();
+    sortedGames?.forEach((game, index) => map.set(game.id, index));
+    return map;
+  }, [sortedGames]);
 
   return (
     <div className="flex flex-col gap-lg lg:gap-xl">
@@ -241,8 +291,59 @@ export function GamesClient() {
         }
       />
 
-      <div className="card card-pad">
-        <div className="relative">
+      <section className="grid grid-cols-1 sm:grid-cols-3 gap-md" aria-label="Game counts">
+        {(
+          [
+            { key: "all", label: "Total games", value: counts.total, icon: "sports_esports", tone: "text-voltage-violet", hint: "In the catalog" },
+            { key: "active", label: "Active", value: counts.active, icon: "check_circle", tone: "text-acid-lime", hint: "Live on the storefront" },
+            { key: "inactive", label: "Inactive", value: counts.inactive, icon: "visibility_off", tone: "text-secondary-text", hint: "Hidden from customers" },
+          ] as Array<{ key: StatusFilter; label: string; value: number; icon: IconName; tone: string; hint: string }>
+        ).map((card) => (
+          <button
+            key={card.key}
+            type="button"
+            onClick={() => setStatus(card.key)}
+            aria-pressed={status === card.key}
+            className={cn(
+              "card card-pad text-left flex flex-col gap-sm transition-colors cursor-pointer hover:border-voltage-violet/60",
+              status === card.key && "border-voltage-violet ring-1 ring-voltage-violet/40",
+            )}
+          >
+            <span className="flex items-center justify-between gap-sm">
+              <span className="font-label text-label-md text-secondary-text">{card.label}</span>
+              <Icon name={card.icon} className={cn("text-title-lg", card.tone)} />
+            </span>
+            {loading && !games ? (
+              <span className="skeleton h-8 w-16" />
+            ) : (
+              <span className={cn("font-display text-display-sm tabular-nums", card.key === "active" ? "text-acid-lime" : "text-primary-text")}>
+                {formatNumber(card.value)}
+              </span>
+            )}
+            <span className="font-body text-body-sm text-secondary-text">{card.hint}</span>
+          </button>
+        ))}
+      </section>
+
+      <div className="card card-pad flex flex-col md:flex-row md:items-center gap-sm">
+        <div role="tablist" aria-label="Filter games by status" className="flex items-center gap-xs rounded border border-border bg-midnight-ink p-1 self-start">
+          {(["all", "active", "inactive"] as const).map((key) => (
+            <button
+              key={key}
+              type="button"
+              role="tab"
+              aria-selected={status === key}
+              onClick={() => setStatus(key)}
+              className={cn(
+                "px-md py-xs rounded font-label text-label-md capitalize transition-colors cursor-pointer whitespace-nowrap",
+                status === key ? "bg-voltage-violet text-white" : "text-secondary-text hover:text-primary-text",
+              )}
+            >
+              {key} <span className="tabular-nums opacity-80">({key === "all" ? counts.total : key === "active" ? counts.active : counts.inactive})</span>
+            </button>
+          ))}
+        </div>
+        <div className="relative flex-1">
           <Icon name="search" className="absolute left-3 top-1/2 -translate-y-1/2 text-secondary-text pointer-events-none" />
           <input
             type="search"
@@ -256,9 +357,16 @@ export function GamesClient() {
       </div>
 
       {loading && !games ? (
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-md">
-          {Array.from({ length: 3 }).map((_, i) => (
-            <LoadingCard key={i} rows={3} />
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-md">
+          {Array.from({ length: 6 }).map((_, i) => (
+            <div key={i} className="card overflow-hidden">
+              <div className="skeleton h-36 rounded-none" />
+              <div className="p-md flex flex-col gap-sm">
+                <div className="skeleton h-5 w-2/3" />
+                <div className="skeleton h-3 w-1/3" />
+                <div className="skeleton h-8 w-full mt-sm" />
+              </div>
+            </div>
           ))}
         </div>
       ) : error && !games ? (
@@ -267,96 +375,69 @@ export function GamesClient() {
         <div className="card card-pad">
           <EmptyState
             icon="sports_esports"
-            title={search ? "No games match your search" : "No games yet"}
-            description="Add your first game to start creating packages."
+            title={
+              search
+                ? "No games match your search"
+                : status === "active"
+                  ? "No active games"
+                  : status === "inactive"
+                    ? "No inactive games"
+                    : "No games yet"
+            }
+            description={
+              status !== "all" && !search
+                ? "Switch the filter to see other games."
+                : "Add your first game to start creating packages."
+            }
             action={
-              <button type="button" className="btn-primary" onClick={openCreate}>
-                <Icon name="add" />
-                Add game
-              </button>
+              status !== "all" || search ? (
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  onClick={() => {
+                    setSearch("");
+                    setStatus("all");
+                  }}
+                >
+                  Show all games
+                </button>
+              ) : (
+                <button type="button" className="btn-primary" onClick={openCreate}>
+                  <Icon name="add" />
+                  Add game
+                </button>
+              )
             }
           />
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-md">
-          {filtered.map((game, index) => (
-            <article key={game.id} className="card overflow-hidden flex flex-col">
-              <div className="h-36 bg-midnight-ink border-b border-border flex items-center justify-center overflow-hidden">
-                {game.image_url ? (
-                  <img src={game.image_url} alt={game.name} className="w-full h-full object-cover" />
-                ) : (
-                  <Icon name="sports_esports" className="text-[44px] text-muted-text" />
-                )}
-              </div>
-              <div className="p-md flex flex-col gap-sm flex-1">
-                <div className="flex items-start justify-between gap-sm">
-                  <div className="min-w-0">
-                    <h2 className="font-title text-title-lg text-primary-text truncate">{game.name}</h2>
-                    <p className="font-mono text-mono-sm text-secondary-text truncate">{game.slug}</p>
-                  </div>
-                  <span className={cn("badge", game.is_active ? "badge-success" : "badge-neutral")}>
-                    {game.is_active ? "Active" : "Inactive"}
-                  </span>
-                </div>
-                {game.description ? (
-                  <p className="font-body text-body-sm text-secondary-text line-clamp-2">{game.description}</p>
-                ) : null}
-                <div className="flex flex-wrap gap-xs">
-                  {game.requires_uid ? <span className="badge-violet">UID required</span> : null}
-                  {game.requires_server_id ? <span className="badge-info">Server ID required</span> : null}
-                  <span className="badge-neutral">Order #{game.display_order}</span>
-                </div>
-                <div className="mt-auto pt-sm border-t border-border flex flex-wrap items-center gap-xs">
-                  <button
-                    type="button"
-                    className="btn-secondary btn-sm"
-                    onClick={() => openEdit(game)}
-                  >
-                    <Icon name="edit" />
-                    Edit
-                  </button>
-                  <button
-                    type="button"
-                    className="btn-secondary btn-sm"
-                    onClick={() => void toggleActive(game)}
-                    disabled={busyId === game.id}
-                  >
-                    <Icon name={game.is_active ? "visibility_off" : "visibility"} />
-                    {game.is_active ? "Deactivate" : "Activate"}
-                  </button>
-                  <div className="ml-auto flex items-center gap-1">
-                    <button
-                      type="button"
-                      className="btn-icon w-8 h-8"
-                      onClick={() => void move(game, -1)}
-                      disabled={index === 0 || busyId === game.id}
-                      aria-label={`Move ${game.name} up`}
-                    >
-                      <Icon name="arrow_upward" />
-                    </button>
-                    <button
-                      type="button"
-                      className="btn-icon w-8 h-8"
-                      onClick={() => void move(game, 1)}
-                      disabled={index === filtered.length - 1 || busyId === game.id}
-                      aria-label={`Move ${game.name} down`}
-                    >
-                      <Icon name="arrow_downward" />
-                    </button>
-                    <button
-                      type="button"
-                      className="btn-icon w-8 h-8 hover:border-danger hover:text-danger"
-                      onClick={() => setDeleteTarget(game)}
-                      aria-label={`Delete ${game.name}`}
-                    >
-                      <Icon name="delete" />
-                    </button>
-                  </div>
-                </div>
-              </div>
-            </article>
-          ))}
-        </div>
+        <>
+          {!canReorder ? (
+            <p className="font-body text-body-sm text-secondary-text -mt-sm">
+              Clear the search and status filter to change the display order.
+            </p>
+          ) : null}
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-md">
+            {filtered.map((game) => {
+              const index = orderIndex.get(game.id) ?? 0;
+              return (
+                <GameCard
+                  key={game.id}
+                  game={game}
+                  toggling={Boolean(pendingToggles[game.id])}
+                  busy={busyId === game.id}
+                  canMoveUp={canReorder && index > 0}
+                  canMoveDown={canReorder && index < (sortedGames?.length ?? 0) - 1}
+                  showReorder={canReorder}
+                  onToggle={toggleActive}
+                  onEdit={openEdit}
+                  onMove={move}
+                  onDelete={setDeleteTarget}
+                />
+              );
+            })}
+          </div>
+        </>
       )}
 
       <Modal
@@ -504,3 +585,120 @@ export function GamesClient() {
     </div>
   );
 }
+
+const GameCard = memo(function GameCard({
+  game,
+  toggling,
+  busy,
+  canMoveUp,
+  canMoveDown,
+  showReorder,
+  onToggle,
+  onEdit,
+  onMove,
+  onDelete,
+}: {
+  game: Game;
+  toggling: boolean;
+  busy: boolean;
+  canMoveUp: boolean;
+  canMoveDown: boolean;
+  showReorder: boolean;
+  onToggle: (game: Game, next: boolean) => void;
+  onEdit: (game: Game) => void;
+  onMove: (game: Game, direction: -1 | 1) => void;
+  onDelete: (game: Game) => void;
+}) {
+  const live = isGameLive(game);
+  const pkgCount = packageCount(game);
+  const unpublished = game.is_active && game.is_published === false;
+  return (
+    <article className={cn("card overflow-hidden flex flex-col transition-opacity", !live && "opacity-90")}>
+      <div className="relative">
+        <GameImage
+          src={game.image_url}
+          name={game.name}
+          className={cn("h-36 w-full border-0 border-b", !live && "grayscale-[60%]")}
+          rounded="rounded-none"
+          textClass="text-display-sm"
+        />
+        <span className={cn("absolute top-sm left-sm badge shadow", live ? "badge-success" : "badge-neutral")}>
+          {live ? "Active" : "Inactive"}
+        </span>
+      </div>
+      <div className="p-md flex flex-col gap-sm flex-1">
+        <div className="flex items-start justify-between gap-sm">
+          <div className="min-w-0">
+            <h2 className="font-title text-title-lg text-primary-text truncate" title={game.name}>
+              {game.name}
+            </h2>
+            <p className="font-mono text-mono-sm text-secondary-text truncate">{game.slug}</p>
+          </div>
+          <Switch
+            checked={live}
+            disabled={toggling}
+            onChange={(next) => onToggle(game, next)}
+            label={live ? `Deactivate ${game.name}` : `Activate ${game.name}`}
+          />
+        </div>
+        <div className="flex flex-wrap gap-xs">
+          {pkgCount !== null ? (
+            <span className="badge-neutral">
+              {formatNumber(pkgCount)} package{pkgCount === 1 ? "" : "s"}
+            </span>
+          ) : null}
+          {game.requires_uid ? <span className="badge-violet">UID required</span> : null}
+          {game.requires_server_id ? <span className="badge-info">Server ID required</span> : null}
+          {unpublished ? <span className="badge-warning">Unpublished</span> : null}
+        </div>
+        {game.description ? (
+          <p className="font-body text-body-sm text-secondary-text line-clamp-2">{game.description}</p>
+        ) : null}
+        <div className="mt-auto pt-sm border-t border-border flex flex-wrap items-center gap-xs">
+          <button type="button" className="btn-secondary btn-sm" onClick={() => onEdit(game)}>
+            <Icon name="edit" />
+            Edit
+          </button>
+          {live ? (
+            <Link href={`/pricing?game=${encodeURIComponent(game.id)}`} className="btn-ghost btn-sm">
+              <Icon name="tune" />
+              Pricing
+            </Link>
+          ) : null}
+          <div className="ml-auto flex items-center gap-1">
+            {showReorder ? (
+              <>
+                <button
+                  type="button"
+                  className="btn-icon w-8 h-8"
+                  onClick={() => onMove(game, -1)}
+                  disabled={!canMoveUp || busy}
+                  aria-label={`Move ${game.name} up`}
+                >
+                  <Icon name="arrow_upward" />
+                </button>
+                <button
+                  type="button"
+                  className="btn-icon w-8 h-8"
+                  onClick={() => onMove(game, 1)}
+                  disabled={!canMoveDown || busy}
+                  aria-label={`Move ${game.name} down`}
+                >
+                  <Icon name="arrow_downward" />
+                </button>
+              </>
+            ) : null}
+            <button
+              type="button"
+              className="btn-icon w-8 h-8 hover:border-danger hover:text-danger"
+              onClick={() => onDelete(game)}
+              aria-label={`Delete ${game.name}`}
+            >
+              <Icon name="delete" />
+            </button>
+          </div>
+        </div>
+      </div>
+    </article>
+  );
+});

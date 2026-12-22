@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 
-import { PricingNav } from "@/components/pricing/PricingNav";
 import { Icon } from "@/components/ui/Icon";
 import {
   EmptyState,
@@ -76,7 +75,7 @@ function ShopOrderLink({
 }
 
 export function SupplierAccountClient() {
-  usePageTitle("Supplier Account");
+  usePageTitle("Supplier Orders");
 
   const [wallet, setWallet] = useState<SupplierWalletResponse | null>(null);
   const [walletLoading, setWalletLoading] = useState(true);
@@ -165,13 +164,13 @@ export function SupplierAccountClient() {
   return (
     <div className="flex flex-col gap-lg lg:gap-xl">
       <PageHeader
-        title="Supplier Account"
+        title="Supplier Orders"
         subtitle="Read-only view of your RechargeGames wallet, supplier orders and places where the shop and supplier disagree."
         actions={
           <>
-            <Link href="/pricing/supplier-catalog" className="btn-secondary">
-              <Icon name="inventory_2" />
-              Supplier Catalog
+            <Link href="/finance/supplier-balance" className="btn-secondary">
+              <Icon name="account_balance" />
+              Supplier Spend
             </Link>
             <button
               type="button"
@@ -185,8 +184,6 @@ export function SupplierAccountClient() {
           </>
         }
       />
-
-      <PricingNav />
 
       <section className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-md">
         <StatCard

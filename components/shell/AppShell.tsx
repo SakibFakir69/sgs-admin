@@ -38,7 +38,7 @@ export function useAdmin(): AdminContextValue {
 
 const EMPTY_NAV: NavCounts = {
   orders: { pending: 0, submitted: 0, confirmed: 0, attention: 0 },
-  support: { open: 0 },
+  support: { unread: 0 },
   coupons: { active: 0 },
   notifications: { pending: 0 },
 };
@@ -50,8 +50,10 @@ export function AppShell({ profile, children }: { profile: AdminProfile; childre
   const [collapsed, setCollapsed] = useState(false);
   const { data: navData, refetch: refetchNav } = useGetNavQuery(undefined, {
     pollingInterval: 60_000,
+    skipPollingIfUnfocused: true,
   });
   const navCounts = navData ?? EMPTY_NAV;
+  const supportUnread = navCounts.support?.unread ?? 0;
   const [search, setSearch] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
   const debouncedSearch = useDebouncedValue(search.trim(), 250);
@@ -142,7 +144,7 @@ export function AppShell({ profile, children }: { profile: AdminProfile; childre
       ["games", "Games", "sports_esports"],
       ["packages", "Packages", "diamond"],
       ["coupons", "Coupons", "confirmation_number"],
-      ["support", "Support tickets", "support_agent"],
+      ["support", "Support chats", "support_agent"],
       ["banners", "Banners", "image"],
     ];
     return labels
@@ -371,11 +373,11 @@ export function AppShell({ profile, children }: { profile: AdminProfile; childre
                       aria-expanded={notifOpen}
                     >
                       <Icon name="notifications" />
-                      {navCounts.orders.attention + navCounts.support.open > 0 ? (
+                      {navCounts.orders.attention + supportUnread > 0 ? (
                         <span className="absolute -top-1 -right-1 min-w-4 h-4 px-1 rounded-full bg-acid-lime text-on-acid-lime font-label text-[10px] flex items-center justify-center">
-                          {navCounts.orders.attention + navCounts.support.open > 99
+                          {navCounts.orders.attention + supportUnread > 99
                             ? "99+"
-                            : navCounts.orders.attention + navCounts.support.open}
+                            : navCounts.orders.attention + supportUnread}
                         </span>
                       ) : null}
                     </button>
@@ -392,7 +394,7 @@ export function AppShell({ profile, children }: { profile: AdminProfile; childre
                             { label: "Pending orders", count: navCounts.orders.pending, href: "/orders?status=pending", icon: "pending_actions" as IconName, tone: "text-warning" },
                             { label: "Payments to verify", count: navCounts.orders.submitted, href: "/orders?status=submitted", icon: "payments" as IconName, tone: "text-warning" },
                             { label: "Ready to deliver", count: navCounts.orders.confirmed, href: "/orders?status=confirmed", icon: "local_shipping" as IconName, tone: "text-info" },
-                            { label: "Open support tickets", count: navCounts.support.open, href: "/support?status=open", icon: "support_agent" as IconName, tone: "text-voltage-violet" },
+                            { label: "Unread support messages", count: supportUnread, href: "/support?unread=true", icon: "support_agent" as IconName, tone: "text-voltage-violet" },
                             { label: "Draft / scheduled notices", count: navCounts.notifications.pending, href: "/notifications", icon: "campaign" as IconName, tone: "text-acid-lime" },
                           ].map((item) => (
                             <li key={item.label}>

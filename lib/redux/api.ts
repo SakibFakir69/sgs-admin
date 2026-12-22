@@ -15,9 +15,18 @@ import type {
   Package,
   Paginated,
   Purchase,
+  PricingGameDetail,
+  PricingGamesResponse,
+  PricingMode,
+  PricingPackage,
   PurchaseListResponse,
   SearchResponse,
   SupplierBalanceResponse,
+  SupplierSpendResponse,
+  SupportChatRow,
+  SyncSummary,
+  UsdtRateResponse,
+  UsdtRateUpdateResponse,
 } from "@/lib/types";
 
 interface ApiRequest {
@@ -251,6 +260,30 @@ export interface NotificationListArgs {
   limit?: number;
 }
 
+/* ------------------------------------------------------------ pricing */
+
+export interface UpdatePricingSettingsArgs {
+  gameId: string;
+  body: { profitMargin?: number | null; pricingMode?: PricingMode };
+}
+
+export interface UpdatePricingPackageArgs {
+  id: string;
+  gameId: string;
+  body: { pricingMode?: PricingMode; sellingPrice?: number; isActive?: boolean };
+}
+
+/* ------------------------------------------------------------ support */
+
+export interface SupportChatListArgs {
+  search?: string;
+  unread?: boolean;
+  page?: number;
+  limit?: number;
+}
+
+export type SupportChatListResponse = Paginated<SupportChatRow>;
+
 function canInsertIntoList(args: { search?: string; page?: number } | undefined) {
   if (!args) return false;
   if (args.search) return false;
@@ -280,6 +313,10 @@ function createAdminApi() {
     "Coupon",
     "Notification",
     "Banner",
+    "Pricing",
+    "UsdtRate",
+    "SupplierSpend",
+    "Support",
   ],
   keepUnusedDataFor: 300,
   refetchOnFocus: true,
@@ -695,6 +732,137 @@ function createAdminApi() {
       providesTags: [{ type: "Game", id: "LIST" }],
     }),
 
+    setGameActive: builder.mutation<Game, { id: string; active: boolean }>({
+      query: ({ id, active }) => ({
+        url: `/admin/games/${id}/${active ? "activate" : "deactivate"}`,
+        method: "POST",
+        body: {},
+      }),
+      invalidatesTags: [{ type: "Game", id: "LIST" }, "Pricing", "Search"],
+      async onQueryStarted({ id, active }, { dispatch, queryFulfilled }) {
+        const patch = dispatch(
+          adminApi.util.updateQueryData("getGames", undefined, (draft) => {
+            const game = draft.find((item) => item.id === id);
+            if (game) {
+              game.is_active = active;
+              // "Active" in the admin means active AND published; activation is
+              // expected to publish too. The Game LIST refetch confirms it.
+              if (active) game.is_published = true;
+            }
+          }),
+        );
+        try {
+          const { data } = await queryFulfilled;
+          if (data && typeof data === "object" && "id" in data) {
+            dispatch(
+              adminApi.util.updateQueryData("getGames", undefined, (draft) => {
+                const index = draft.findIndex((item) => item.id === id);
+                if (index >= 0) draft[index] = { ...draft[index], ...data };
+              }),
+            );
+          }
+        } catch {
+          patch.undo();
+        }
+      },
+    }),
+
+    /* -------------------------------------------------------------- pricing */
+    getPricingGames: builder.query<PricingGamesResponse, void>({
+      query: () => "/admin/pricing/games",
+      providesTags: [{ type: "Pricing", id: "LIST" }],
+    }),
+
+    getPricingGame: builder.query<PricingGameDetail, string>({
+      query: (id) => `/admin/pricing/games/${id}`,
+      providesTags: (_result, _error, id) => [{ type: "Pricing", id }],
+    }),
+
+    updatePricingSettings: builder.mutation<PricingGameDetail, UpdatePricingSettingsArgs>({
+      query: ({ gameId, body }) => ({
+        url: `/admin/pricing/games/${gameId}/settings`,
+        method: "PATCH",
+        body,
+      }),
+      invalidatesTags: [{ type: "Pricing", id: "LIST" }],
+      async onQueryStarted({ gameId }, { dispatch, queryFulfilled }) {
+        try {
+          const { data } = await queryFulfilled;
+          dispatch(adminApi.util.upsertQueryData("getPricingGame", gameId, data));
+        } catch {
+          // surfaced by the caller
+        }
+      },
+    }),
+
+    updatePricingPackage: builder.mutation<PricingPackage, UpdatePricingPackageArgs>({
+      query: ({ id, body }) => ({ url: `/admin/pricing/packages/${id}`, method: "PATCH", body }),
+      invalidatesTags: [{ type: "Pricing", id: "LIST" }, { type: "Package", id: "LIST" }],
+      async onQueryStarted({ id, gameId, body }, { dispatch, queryFulfilled }) {
+        const patch = dispatch(
+          adminApi.util.updateQueryData("getPricingGame", gameId, (draft) => {
+            const pkg = draft.packages.find((item) => item.id === id);
+            if (!pkg) return;
+            if (body.pricingMode) pkg.pricing_mode = body.pricingMode;
+            if (body.sellingPrice !== undefined) pkg.selling_price = body.sellingPrice;
+            if (body.isActive !== undefined) pkg.is_active = body.isActive;
+          }),
+        );
+        try {
+          const { data } = await queryFulfilled;
+          dispatch(
+            adminApi.util.updateQueryData("getPricingGame", gameId, (draft) => {
+              const index = draft.packages.findIndex((item) => item.id === id);
+              if (index >= 0) draft.packages[index] = { ...draft.packages[index], ...data };
+            }),
+          );
+        } catch {
+          patch.undo();
+        }
+      },
+    }),
+
+    syncPricingGame: builder.mutation<SyncSummary, string>({
+      query: (gameId) => ({ url: `/admin/pricing/games/${gameId}/sync`, method: "POST", body: {} }),
+      invalidatesTags: (_result, _error, gameId) => [
+        { type: "Pricing", id: "LIST" },
+        { type: "Pricing", id: gameId },
+        { type: "Package", id: "LIST" },
+      ],
+    }),
+
+    syncAllPricing: builder.mutation<SyncSummary, void>({
+      query: () => ({ url: "/admin/pricing/sync", method: "POST", body: {} }),
+      invalidatesTags: ["Pricing", { type: "Package", id: "LIST" }, { type: "Game", id: "LIST" }],
+    }),
+
+    getUsdtRate: builder.query<UsdtRateResponse, void>({
+      query: () => "/admin/pricing/rate",
+      providesTags: ["UsdtRate"],
+    }),
+
+    updateUsdtRate: builder.mutation<UsdtRateUpdateResponse, number>({
+      query: (usdtRate) => ({ url: "/admin/pricing/rate", method: "PATCH", body: { usdtRate } }),
+      invalidatesTags: ["UsdtRate", "Pricing", "SupplierSpend", { type: "Package", id: "LIST" }],
+    }),
+
+    getSupplierSpend: builder.query<SupplierSpendResponse, void>({
+      query: () => "/admin/supplier/spend",
+      providesTags: ["SupplierSpend"],
+    }),
+
+    /* -------------------------------------------------------------- support */
+    getSupportChats: builder.query<SupportChatListResponse, SupportChatListArgs>({
+      query: (args) =>
+        `/admin/support${buildQuery({
+          search: args.search,
+          unread: args.unread ? "true" : undefined,
+          page: args.page,
+          limit: args.limit,
+        })}`,
+      providesTags: [{ type: "Support", id: "LIST" }],
+    }),
+
     getPackages: builder.query<Paginated<Package>, PackageListArgs>({
       query: (args) =>
         `/admin/packages${buildQuery({
@@ -769,6 +937,17 @@ export const {
   useGetSupplierBalanceQuery,
   useGetDashboardQuery,
   useGetGamesQuery,
+  useSetGameActiveMutation,
+  useGetPricingGamesQuery,
+  useGetPricingGameQuery,
+  useUpdatePricingSettingsMutation,
+  useUpdatePricingPackageMutation,
+  useSyncPricingGameMutation,
+  useSyncAllPricingMutation,
+  useGetUsdtRateQuery,
+  useUpdateUsdtRateMutation,
+  useGetSupplierSpendQuery,
+  useGetSupportChatsQuery,
   useGetPackagesQuery,
   useGetCouponsQuery,
   useGetNotificationsQuery,

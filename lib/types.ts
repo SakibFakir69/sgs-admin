@@ -30,9 +30,14 @@ export interface Game {
   description: string | null;
   image_url: string | null;
   is_active: boolean;
+  /** Storefront visibility; a game is live only when active AND published. */
+  is_published?: boolean;
   display_order: number;
   requires_uid: boolean;
   requires_server_id: boolean;
+  /** Present when the API includes package counts. */
+  package_count?: number;
+  packages_count?: number;
   created_at: string;
   updated_at?: string;
 }
@@ -142,46 +147,6 @@ export interface Customer {
   is_deleted: boolean;
   created_at: string;
   updated_at?: string;
-}
-
-export interface SupportTicket {
-  id: string;
-  user_id: string;
-  order_id: string | null;
-  subject: string;
-  message: string;
-  status: string;
-  admin_reply: string | null;
-  replied_at: string | null;
-  created_at: string;
-  updated_at?: string;
-  users?: { id: string; email: string; name: string | null } | null;
-  orders?: {
-    id: string;
-    order_number: string;
-    status: string;
-    amount: number;
-    product_name?: string;
-    player_id?: string | null;
-  } | null;
-  order?: {
-    id: string;
-    order_number: string;
-    status: string;
-    amount: number;
-    product_name?: string;
-    player_id?: string;
-  } | null;
-}
-
-/** One row of a support ticket's chat thread (`support_messages`). */
-export interface SupportMessage {
-  id: string;
-  ticket_id: string;
-  sender_id: string | null;
-  sender_role: "customer" | "admin";
-  body: string;
-  created_at: string;
 }
 
 export interface Coupon {
@@ -365,7 +330,7 @@ export interface DashboardOverview {
 
 export interface NavCounts {
   orders: { pending: number; submitted: number; confirmed: number; attention: number };
-  support: { open: number };
+  support: { unread: number };
   coupons: { active: number };
   notifications: { pending: number };
 }
@@ -487,7 +452,7 @@ export interface CustomerDetailResponse {
     totalOrders: number;
     deliveredOrders: number;
     totalSpent: number;
-    supportTickets: number;
+    supportMessages?: number;
   };
 }
 
@@ -604,14 +569,16 @@ export interface AdminSettingsUpdatePayload {
 
 /* ------------------------------------------------------- pricing management */
 
+export type PricingMode = "AUTO" | "MANUAL";
+
 export interface SupplierInfo {
   id: string;
   name: string;
   slug: string;
-  api_base_url: string | null;
-  is_active: boolean;
   configured: boolean;
   webhook_configured: boolean;
+  /** Global USDT → BDT conversion rate; null until set in Settings. */
+  usdt_rate: number | null;
 }
 
 export interface PricingGameStats {
@@ -629,53 +596,35 @@ export interface PricingGame {
   id: string;
   name: string;
   slug: string;
-  description: string | null;
   image_url: string | null;
   is_active: boolean;
   is_published: boolean;
-  display_order: number;
-  requires_uid: boolean;
-  requires_server_id: boolean;
-  supplier_id: string | null;
-  supplier_game_slug: string | null;
-  supplier_game_id?: string | null;
-  exchange_rate: number | null;
-  profit_margin: number | null;
-  pricing_mode: "AUTO" | "MANUAL";
   supplier_synced_at: string | null;
-  supplier?: SupplierInfo | null;
-  stats?: PricingGameStats;
+  profit_margin: number | null;
+  pricing_mode: PricingMode;
+  display_order?: number;
+  stats: PricingGameStats;
 }
 
 export interface PricingPackage {
   id: string;
   game_id: string;
   name: string;
-  description: string | null;
-  price: number | null;
-  selling_price: number;
-  currency?: string;
   region: string | null;
-  package_identifier: string | null;
-  is_active: boolean;
-  is_published?: boolean;
-  display_order: number;
-  supplier_id: string | null;
-  supplier_product_id: string | null;
-  supplier_product_key: string | null;
+  /** Supplier cost in USDT. */
   supplier_price: number | null;
-  supplier_currency: string | null;
-  exchange_rate: number | null;
-  profit_margin: number | null;
-  pricing_mode: "AUTO" | "MANUAL";
-  supplier_available: boolean;
-  supplier_last_seen_at?: string | null;
-  supplier_synced_at?: string | null;
   supplier_cost_bdt: number | null;
   suggested_selling_price: number | null;
+  selling_price: number;
   expected_profit_bdt: number | null;
   effective_margin_pct: number | null;
+  pricing_mode: PricingMode;
+  is_active: boolean;
+  is_published: boolean;
+  supplier_available: boolean;
   can_auto_calculate: boolean;
+  display_order: number;
+  supplier_synced_at: string | null;
 }
 
 export interface PricingGameDetail {
@@ -699,58 +648,88 @@ export interface SyncSummary {
   packagesUnchanged: number;
   packagesDiscontinued: number;
   packagesOutOfStock: number;
+  packagesBelowCost: number;
   errors: string[];
 }
 
-export interface SupplierHealth {
-  supplier: SupplierInfo & { api_base_url: string };
-  webhookUrlPath: string;
-  ok: boolean;
-  configured: boolean;
-  latencyMs?: number;
-  balanceUsdt?: string | null;
-  balanceError?: string | null;
-  error?: string;
+export interface UsdtRateResponse {
+  usdtRate: number | null;
+  updatedAt: string | null;
 }
 
-export interface SupplierCatalogProduct {
-  name: string;
-  productKey: string;
-  price: number | null;
-  region: string | null;
-  delivery: string | null;
-  outOfStock: boolean;
+export interface UsdtRateUpdateResponse {
+  usdtRate: number;
+  recalculated: number;
 }
 
-export interface SupplierCatalogGroup {
-  slug: string | null;
+/* ---------------------------------------------------------- supplier spend */
+
+export interface SupplierSpendMonth {
+  /** YYYY-MM */
+  month: string;
+  orders: number;
+  delivered: number;
+  failed: number;
+  cost_usdt: number;
+  cost_bdt: number;
+  revenue_bdt: number;
+  profit_bdt: number;
+}
+
+export interface SupplierSpendResponse {
+  wallet: {
+    configured: boolean;
+    balance_usdt: number | null;
+    balance_bdt: number | null;
+    low: boolean;
+    low_limit_usdt: number;
+    checked_at: string | null;
+    error: string | null;
+  };
+  usdt_rate: number | null;
+  this_month: SupplierSpendMonth;
+  months: SupplierSpendMonth[];
+  topups: Array<{ at: string | null; amount_usdt: number; note: string | null }>;
+}
+
+/* ----------------------------------------------------------- support chat */
+
+export interface SupportChatRow {
+  user_id: string;
   name: string | null;
-  products: SupplierCatalogProduct[];
+  email: string;
+  last_message: string | null;
+  last_message_has_image: boolean;
+  last_sender_role: "customer" | "admin";
+  last_message_at: string;
+  unread_count: number;
 }
 
-export interface SupplierCatalogCategory {
-  slug: string;
-  name: string;
-  kind: string | null;
-  inputs: Array<Record<string, unknown>>;
-  groups: SupplierCatalogGroup[];
-  productCount: number;
+export interface SupportChatOrderRef {
+  id: string;
+  order_number: string;
+  status: string;
+  product_name: string;
+  amount: number;
 }
 
-export interface SupplierCatalogPreview {
-  gameSlug: string | null;
-  currency: string;
-  categories: SupplierCatalogCategory[];
+export interface SupportChatMessage {
+  id: string;
+  sender_role: "customer" | "admin";
+  sender_id: string | null;
+  body: string | null;
+  has_image: boolean;
+  image_url: string | null;
+  order: SupportChatOrderRef | null;
+  created_at: string;
+  seen_at: string | null;
 }
 
-export interface SupplierOverview {
-  supplier: SupplierInfo & { api_base_url: string };
-  games: Array<
-    PricingGame & {
-      linked: boolean;
-      stats: { total: number; discovered: number; active: number; unavailable: number };
-    }
-  >;
+export interface SupportChatThread {
+  customer: { id: string; name: string | null; email: string };
+  data: SupportChatMessage[];
+  has_more: boolean;
+  seen_until: string | null;
 }
 
 export interface PricingHistoryEntry {

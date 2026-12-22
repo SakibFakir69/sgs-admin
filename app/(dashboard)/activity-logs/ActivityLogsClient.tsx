@@ -118,6 +118,12 @@ export function ActivityLogsClient() {
       <PageHeader
         title="Activity logs"
         subtitle="Audit trail of every action performed by admins in the console."
+        badge={
+          <span className="badge-neutral" title="Retention policy">
+            <Icon name="schedule" />
+            30-day retention
+          </span>
+        }
         actions={
           <button type="button" className="btn-secondary" onClick={() => void load(true)} disabled={loading}>
             <Icon name="refresh" className={loading ? "animate-spin" : undefined} />
@@ -125,6 +131,11 @@ export function ActivityLogsClient() {
           </button>
         }
       />
+
+      <p className="flex items-center gap-xs -mt-sm font-body text-body-sm text-secondary-text">
+        <Icon name="info" className="text-info shrink-0" />
+        Logs older than 30 days are deleted automatically.
+      </p>
 
       <section className="grid grid-cols-1 sm:grid-cols-3 gap-md">
         <StatCard label="Last 24 hours" value={stats ? formatNumber(stats.last24h) : "—"} icon="history" accent="violet" loading={loading && !result} />
