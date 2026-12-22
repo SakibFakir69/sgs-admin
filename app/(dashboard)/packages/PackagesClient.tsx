@@ -45,6 +45,13 @@ const EMPTY_FORM: PackageFormState = {
   displayOrder: "0",
 };
 
+/** Parses a money input and rounds it to paisa; null when it is not a number. */
+function toMoney(value: string): number | null {
+  if (value.trim() === "") return null;
+  const n = Number(value);
+  return Number.isFinite(n) ? Math.round((n + Number.EPSILON) * 100) / 100 : null;
+}
+
 export function PackagesClient() {
   const searchParams = useSearchParams();
   const { toast } = useToast();
@@ -126,53 +133,92 @@ export function PackagesClient() {
       toast("Select a game.", "error");
       return;
     }
-    if (!form.name.trim()) {
+    const name = form.name.trim();
+    if (!name) {
       toast("Package name is required.", "error");
       return;
     }
-    const sellingPrice = Number(form.sellingPrice);
-    if (!Number.isFinite(sellingPrice) || sellingPrice < 0) {
+    if (/<\s*[a-z!/?]/i.test(name) || /<\s*[a-z!/?]/i.test(form.description)) {
+      toast("Name and description cannot contain HTML.", "error");
+      return;
+    }
+    const sellingPrice = toMoney(form.sellingPrice);
+    if (sellingPrice === null || sellingPrice < 0) {
       toast("Selling price must be zero or greater.", "error");
       return;
     }
     let price: number | undefined;
     if (form.price.trim() !== "") {
-      price = Number(form.price);
-      if (!Number.isFinite(price) || price < 0) {
+      const parsed = toMoney(form.price);
+      if (parsed === null || parsed < 0) {
         toast("Cost price must be zero or greater.", "error");
         return;
       }
+      price = parsed;
     }
     const currency = (form.currency || "BDT").trim().toUpperCase();
     if (!/^[A-Z]{3}$/.test(currency)) {
-      toast("Currency must be a 3-letter code such as BDT or USD.", "error");
+      toast("Currency must be a 3-letter code such as BDT.", "error");
       return;
     }
     const identifier = form.packageIdentifier.trim();
-    if (identifier && !/^[A-Za-z0-9._:-]+$/.test(identifier)) {
-      toast("Package identifier contains invalid characters.", "error");
+    // Supplier keys look like "legends/global/86 diamonds".
+    if (identifier && !/^[A-Za-z0-9 ._:/()+&-]+$/.test(identifier)) {
+      toast("Package identifier may contain letters, numbers, spaces and . _ : / ( ) + & -", "error");
       return;
     }
+    const displayOrder = Math.max(0, Math.trunc(Number(form.displayOrder) || 0));
+
+    const full = {
+      gameId: form.gameId,
+      name,
+      description: form.description.trim(),
+      price,
+      sellingPrice,
+      currency,
+      region: form.region.trim(),
+      packageIdentifier: identifier,
+      isActive: form.isActive,
+      displayOrder,
+    };
 
     setSaving(true);
     try {
-      const payload = {
-        gameId: form.gameId,
-        name: form.name.trim(),
-        description: form.description.trim() || undefined,
-        price,
-        sellingPrice,
-        currency,
-        region: form.region.trim() || undefined,
-        packageIdentifier: identifier || undefined,
-        isActive: form.isActive,
-        displayOrder: Math.max(0, Math.trunc(Number(form.displayOrder) || 0)),
-      };
       if (editing) {
-        await apiFetch(`/admin/packages/${editing.id}`, { method: "PATCH", json: payload });
+        // Send only what changed. Re-sending an unchanged selling price would
+        // switch an automatically priced package to manual pricing.
+        const before = {
+          gameId: editing.game_id,
+          name: editing.name,
+          description: editing.description ?? "",
+          price: editing.price === null || editing.price === undefined ? undefined : Number(editing.price),
+          sellingPrice: Number(editing.selling_price) || 0,
+          currency: (editing.currency ?? "BDT").toUpperCase(),
+          region: editing.region ?? "",
+          packageIdentifier: editing.package_identifier ?? "",
+          isActive: editing.is_active,
+          displayOrder: editing.display_order ?? 0,
+        };
+        const changes = Object.fromEntries(
+          Object.entries(full).filter(([key, value]) => value !== before[key as keyof typeof before]),
+        );
+        if (Object.keys(changes).length === 0) {
+          toast("Nothing changed.");
+          setModalOpen(false);
+          return;
+        }
+        await apiFetch(`/admin/packages/${editing.id}`, { method: "PATCH", json: changes });
         toast("Package updated.");
       } else {
-        await apiFetch("/admin/packages", { method: "POST", json: payload });
+        await apiFetch("/admin/packages", {
+          method: "POST",
+          json: {
+            ...full,
+            description: full.description || undefined,
+            region: full.region || undefined,
+            packageIdentifier: full.packageIdentifier || undefined,
+          },
+        });
         toast("Package created.");
       }
       setModalOpen(false);
@@ -531,8 +577,8 @@ export function PackagesClient() {
                 className="input font-mono"
                 value={form.packageIdentifier}
                 onChange={(event) => updateForm("packageIdentifier", event.target.value)}
-                placeholder="e.g. MLBB_86_DIAMONDS"
-                maxLength={100}
+                placeholder="e.g. legends/global/86 diamonds"
+                maxLength={200}
               />
             </div>
           </div>
