@@ -57,6 +57,25 @@ export interface Package {
   created_at: string;
   updated_at?: string;
   games?: { id: string; name: string; slug?: string } | null;
+  supplier_product_key?: string | null;
+  supplier_available?: boolean;
+  pricing_mode?: "AUTO" | "MANUAL" | null;
+}
+
+/** `GET /admin/packages/by-game`: Bangladesh and global packages per game. */
+export interface PackagesByGameResponse {
+  data: Array<{
+    game: {
+      id: string;
+      name: string;
+      slug: string;
+      image_url: string | null;
+      is_active: boolean;
+      is_published?: boolean;
+    };
+    packages: Package[];
+  }>;
+  totals: { games: number; packages: number; hiddenForeign: number };
 }
 
 export interface Order {

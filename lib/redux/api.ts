@@ -13,6 +13,7 @@ import type {
   NavCounts,
   NotificationListResponse,
   Package,
+  PackagesByGameResponse,
   Paginated,
   Purchase,
   PricingGameDetail,
@@ -875,6 +876,18 @@ function createAdminApi() {
       providesTags: [{ type: "Package", id: "LIST" }],
     }),
 
+    getPackagesByGame: builder.query<
+      PackagesByGameResponse,
+      { includeInactive?: boolean; search?: string }
+    >({
+      query: (args) =>
+        `/admin/packages/by-game${buildQuery({
+          includeInactive: args.includeInactive ? "true" : undefined,
+          search: args.search,
+        })}`,
+      providesTags: [{ type: "Package", id: "LIST" }],
+    }),
+
     getCoupons: builder.query<CouponListResponse, CouponListArgs>({
       query: (args) =>
         `/admin/coupons${buildQuery({
@@ -949,6 +962,7 @@ export const {
   useGetSupplierSpendQuery,
   useGetSupportChatsQuery,
   useGetPackagesQuery,
+  useGetPackagesByGameQuery,
   useGetCouponsQuery,
   useGetNotificationsQuery,
   useGetBannersQuery,

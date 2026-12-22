@@ -5,16 +5,17 @@ import { useSearchParams } from "next/navigation";
 
 import { ConfirmDialog, Modal } from "@/components/ui/Modal";
 import { Icon } from "@/components/ui/Icon";
+import { GameImage } from "@/components/ui/GameImage";
 import {
   EmptyState,
   ErrorState,
   PageHeader,
-  Pagination,
   TableLoading,
 } from "@/components/ui/Primitives";
+import { Switch } from "@/components/ui/Switch";
 import { useToast } from "@/components/ui/Toast";
 import { apiFetch, useDebouncedValue, usePageTitle, useSearchParamState } from "@/lib/api";
-import { rtkErrorMessage, useGetGamesQuery, useGetPackagesQuery } from "@/lib/redux/api";
+import { rtkErrorMessage, useGetGamesQuery, useGetPackagesByGameQuery } from "@/lib/redux/api";
 import type { Package } from "@/lib/types";
 import { cn, formatBDT } from "@/lib/utils";
 
@@ -53,9 +54,8 @@ export function PackagesClient() {
   const games = gamesData ?? [];
 
   const [gameFilter, setGameFilter] = useState("");
-  const [activeFilter, setActiveFilter] = useState("");
+  const [showInactive, setShowInactive] = useState(false);
   const [searchInput, setSearchInput] = useSearchParamState("search");
-  const [page, setPage] = useState(1);
   const search = useDebouncedValue(searchInput.trim(), 350);
 
   const [modalOpen, setModalOpen] = useState(false);
@@ -66,24 +66,17 @@ export function PackagesClient() {
   const [deleteTarget, setDeleteTarget] = useState<Package | null>(null);
   const [deleting, setDeleting] = useState(false);
 
-  const listArgs = useMemo(
-    () => ({
-      gameId: gameFilter || undefined,
-      isActive: activeFilter || undefined,
-      search: search || undefined,
-      page,
-      limit: 20,
-    }),
-    [gameFilter, activeFilter, search, page],
+  const { data: result, error: queryError, isFetching: loading, refetch } = useGetPackagesByGameQuery(
+    { includeInactive: showInactive, search: search || undefined },
+    { refetchOnMountOrArgChange: true },
   );
-  const { data: result, error: queryError, isFetching: loading, refetch } = useGetPackagesQuery(listArgs, {
-    refetchOnMountOrArgChange: true,
-  });
   const error = queryError ? rtkErrorMessage(queryError, "Unable to load packages.") : null;
 
-  useEffect(() => {
-    setPage(1);
-  }, [gameFilter, activeFilter, search]);
+  const groups = useMemo(
+    () => (result?.data ?? []).filter((row) => !gameFilter || row.game.id === gameFilter),
+    [result, gameFilter],
+  );
+  const packageCount = groups.reduce((sum, row) => sum + row.packages.length, 0);
 
   useEffect(() => {
     const handler = () => void refetch();
@@ -101,7 +94,7 @@ export function PackagesClient() {
     setForm({
       ...EMPTY_FORM,
       gameId: games[0]?.id ?? "",
-      displayOrder: String(result?.pagination.total ?? 0),
+      displayOrder: String(packageCount),
     });
     setModalOpen(true);
   }
@@ -222,13 +215,11 @@ export function PackagesClient() {
     }
   }
 
-  const packages = result?.data ?? [];
-
   return (
     <div className="flex flex-col gap-lg lg:gap-xl">
       <PageHeader
         title="Packages"
-        subtitle="Top-up packages, selling prices and supplier cost."
+        subtitle="Bangladesh-server and global packages, grouped by game."
         actions={
           <>
             <button type="button" className="btn-secondary" onClick={() => void refetch()} disabled={loading}>
@@ -243,13 +234,26 @@ export function PackagesClient() {
         }
       />
 
-      {games.length === 0 ? (
-        <div className="rounded border border-warning/40 bg-warning-container p-md font-body text-body-sm text-on-warning-container">
-          Create a game first before adding packages.
+      <div className="grid grid-cols-2 md:grid-cols-3 gap-sm">
+        <div className="card card-pad">
+          <p className="font-label text-label-sm text-secondary-text">Games</p>
+          <p className="font-display text-title-lg text-primary-text tabular-nums">{groups.length}</p>
         </div>
-      ) : null}
+        <div className="card card-pad">
+          <p className="font-label text-label-sm text-secondary-text">
+            {showInactive ? "Packages" : "Active packages"}
+          </p>
+          <p className="font-display text-title-lg text-primary-text tabular-nums">{packageCount}</p>
+        </div>
+        <div className="card card-pad col-span-2 md:col-span-1">
+          <p className="font-label text-label-sm text-secondary-text">Other countries (hidden)</p>
+          <p className="font-display text-title-lg text-secondary-text tabular-nums">
+            {result?.totals.hiddenForeign ?? 0}
+          </p>
+        </div>
+      </div>
 
-      <div className="card card-pad grid grid-cols-1 md:grid-cols-[1fr_200px_180px_auto] gap-sm items-center">
+      <div className="card card-pad grid grid-cols-1 md:grid-cols-[1fr_220px_auto] gap-sm items-center">
         <div className="relative">
           <Icon name="search" className="absolute left-3 top-1/2 -translate-y-1/2 text-secondary-text pointer-events-none" />
           <input
@@ -268,136 +272,132 @@ export function PackagesClient() {
           aria-label="Filter by game"
         >
           <option value="">All games</option>
-          {games.map((game) => (
-            <option key={game.id} value={game.id}>
-              {game.name}
+          {(result?.data ?? []).map((row) => (
+            <option key={row.game.id} value={row.game.id}>
+              {row.game.name}
             </option>
           ))}
         </select>
-        <select
-          className="select"
-          value={activeFilter}
-          onChange={(event) => setActiveFilter(event.target.value)}
-          aria-label="Filter by status"
-        >
-          <option value="">All statuses</option>
-          <option value="true">Active</option>
-          <option value="false">Inactive</option>
-        </select>
-        <button
-          type="button"
-          className="btn-ghost btn-sm"
-          onClick={() => {
-            setSearchInput("");
-            setGameFilter("");
-            setActiveFilter("");
-          }}
-        >
-          Clear filters
-        </button>
+        <label className="flex items-center gap-sm font-body text-body-sm text-secondary-text whitespace-nowrap">
+          <Switch checked={showInactive} onChange={setShowInactive} label="Show inactive games and packages" size="sm" />
+          Show inactive
+        </label>
       </div>
 
       {error && !result ? (
         <ErrorState message={error} onRetry={() => void refetch()} />
-      ) : (
+      ) : loading && !result ? (
         <div className="table-shell">
-          <div className="overflow-x-auto">
-            <table className="data-table">
-              <thead>
-                <tr>
-                  <th>Package</th>
-                  <th>Game</th>
-                  <th className="text-right">Cost</th>
-                  <th className="text-right">Selling</th>
-                  <th>Status</th>
-                  <th>Order</th>
-                  <th />
-                </tr>
-              </thead>
-              <tbody>
-                {loading && !result ? (
-                  <TableLoading cols={7} rows={6} />
-                ) : packages.length === 0 ? (
-                  <tr>
-                    <td colSpan={7}>
-                      <EmptyState
-                        icon="diamond"
-                        title="No packages found"
-                        description={
-                          games.length === 0
-                            ? "Add a game first, then create packages for it."
-                            : "Adjust filters or create a new package."
-                        }
-                      />
-                    </td>
-                  </tr>
-                ) : (
-                  packages.map((pkg) => {
-                    const cost = pkg.price === null || pkg.price === undefined ? null : Number(pkg.price);
-                    const selling = Number(pkg.selling_price) || 0;
-                    return (
-                      <tr key={pkg.id}>
-                        <td className="max-w-[240px]">
-                          <p className="truncate font-label text-label-md text-primary-text">{pkg.name}</p>
-                          <p className="truncate font-body text-body-sm text-secondary-text">
-                            {pkg.region || pkg.package_identifier || pkg.description || "—"}
-                          </p>
-                        </td>
-                        <td className="whitespace-nowrap font-label text-label-md text-secondary-text">
-                          {pkg.games?.name || games.find((g) => g.id === pkg.game_id)?.name || "—"}
-                        </td>
-                        <td className="text-right tabular-nums text-secondary-text">
-                          {cost === null ? "—" : formatBDT(cost)}
-                        </td>
-                        <td className="text-right font-label text-label-md text-primary-text tabular-nums">
-                          {formatBDT(selling)}
-                        </td>
-                        <td>
-                          <span className={cn("badge", pkg.is_active ? "badge-success" : "badge-neutral")}>
-                            {pkg.is_active ? "Active" : "Inactive"}
-                          </span>
-                        </td>
-                        <td className="tabular-nums text-secondary-text">{pkg.display_order}</td>
-                        <td>
-                          <div className="flex items-center justify-end gap-xs">
-                            <button type="button" className="btn-secondary btn-sm" onClick={() => openEdit(pkg)}>
-                              Edit
-                            </button>
-                            <button
-                              type="button"
-                              className="btn-secondary btn-sm"
-                              onClick={() => void toggleActive(pkg)}
-                              disabled={busyId === pkg.id}
-                            >
-                              {pkg.is_active ? "Disable" : "Enable"}
-                            </button>
-                            <button
-                              type="button"
-                              className="btn-icon w-8 h-8 hover:border-danger hover:text-danger"
-                              onClick={() => setDeleteTarget(pkg)}
-                              aria-label={`Delete ${pkg.name}`}
-                            >
-                              <Icon name="delete" />
-                            </button>
-                          </div>
-                        </td>
+          <table className="data-table">
+            <tbody>
+              <TableLoading cols={5} rows={6} />
+            </tbody>
+          </table>
+        </div>
+      ) : groups.length === 0 ? (
+        <div className="card card-pad">
+          <EmptyState
+            icon="diamond"
+            title={showInactive ? "No packages found" : "No active packages"}
+            description={
+              showInactive
+                ? "Adjust the search, or add a package."
+                : "Switch on a game in Games and its packages in Pricing, or turn on Show inactive."
+            }
+          />
+        </div>
+      ) : (
+        <div className="flex flex-col gap-md">
+          {groups.map(({ game, packages }) => (
+            <section key={game.id} className="table-shell">
+              <header className="flex items-center gap-md px-md py-sm border-b border-border">
+                <GameImage src={game.image_url} name={game.name} className="w-10 h-10" textClass="text-label-md" />
+                <div className="min-w-0 flex-1">
+                  <h2 className="truncate font-label text-label-lg text-primary-text">{game.name}</h2>
+                  <p className="font-body text-body-sm text-secondary-text">
+                    {packages.length} {packages.length === 1 ? "package" : "packages"}
+                  </p>
+                </div>
+                <span className={cn("badge", game.is_active ? "badge-success" : "badge-neutral")}>
+                  {game.is_active ? "Game active" : "Game off"}
+                </span>
+              </header>
+              {packages.length === 0 ? (
+                <p className="px-md py-sm font-body text-body-sm text-secondary-text">No packages.</p>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="data-table">
+                    <thead>
+                      <tr>
+                        <th>Package</th>
+                        <th className="text-right">Cost</th>
+                        <th className="text-right">Selling</th>
+                        <th className="text-right">Profit</th>
+                        <th>Status</th>
+                        <th />
                       </tr>
-                    );
-                  })
-                )}
-              </tbody>
-            </table>
-          </div>
-          {result ? (
-            <Pagination
-              page={result.pagination.page}
-              limit={result.pagination.limit}
-              total={result.pagination.total}
-              onPageChange={(next) => {
-                if (next >= 1) setPage(next);
-              }}
-            />
-          ) : null}
+                    </thead>
+                    <tbody>
+                      {packages.map((pkg) => {
+                        const cost = pkg.price === null || pkg.price === undefined ? null : Number(pkg.price);
+                        const selling = Number(pkg.selling_price) || 0;
+                        const profit = cost === null || selling <= 0 ? null : selling - cost;
+                        return (
+                          <tr key={pkg.id}>
+                            <td className="max-w-[280px]">
+                              <p className="truncate font-label text-label-md text-primary-text">{pkg.name}</p>
+                              <p className="truncate font-body text-body-sm text-secondary-text">
+                                {pkg.region || "No region"}
+                                {pkg.supplier_available === false ? " · not on supplier" : ""}
+                              </p>
+                            </td>
+                            <td className="text-right tabular-nums text-secondary-text">
+                              {cost === null ? "—" : formatBDT(cost)}
+                            </td>
+                            <td className="text-right font-label text-label-md text-primary-text tabular-nums">
+                              {selling > 0 ? formatBDT(selling) : "—"}
+                            </td>
+                            <td
+                              className={cn(
+                                "text-right tabular-nums",
+                                profit === null ? "text-secondary-text" : profit < 0 ? "text-danger" : "text-success",
+                              )}
+                            >
+                              {profit === null ? "—" : formatBDT(profit)}
+                            </td>
+                            <td>
+                              <Switch
+                                checked={pkg.is_active}
+                                onChange={() => void toggleActive(pkg)}
+                                disabled={busyId === pkg.id}
+                                label={`${pkg.is_active ? "Deactivate" : "Activate"} ${pkg.name}`}
+                                size="sm"
+                              />
+                            </td>
+                            <td>
+                              <div className="flex items-center justify-end gap-xs">
+                                <button type="button" className="btn-secondary btn-sm" onClick={() => openEdit(pkg)}>
+                                  Edit
+                                </button>
+                                <button
+                                  type="button"
+                                  className="btn-icon w-8 h-8 hover:border-danger hover:text-danger"
+                                  onClick={() => setDeleteTarget(pkg)}
+                                  aria-label={`Delete ${pkg.name}`}
+                                >
+                                  <Icon name="delete" />
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </section>
+          ))}
         </div>
       )}
 
