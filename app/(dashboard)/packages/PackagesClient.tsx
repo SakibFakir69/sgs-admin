@@ -75,7 +75,7 @@ export function PackagesClient() {
 
   const { data: result, error: queryError, isFetching: loading, refetch } = useGetPackagesByGameQuery(
     { includeInactive: showInactive, search: search || undefined },
-    { refetchOnMountOrArgChange: true },
+    { refetchOnMountOrArgChange: 30 },
   );
   const error = queryError ? rtkErrorMessage(queryError, "Unable to load packages.") : null;
 

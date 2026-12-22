@@ -33,7 +33,7 @@ export function BannersClient() {
   usePageTitle("Banners");
 
   const { data: bannersData, error: queryError, isFetching: loading, refetch } = useGetBannersQuery(undefined, {
-    refetchOnMountOrArgChange: true,
+    refetchOnMountOrArgChange: 30,
   });
   const banners = bannersData ?? null;
   const error = queryError ? rtkErrorMessage(queryError, "Unable to load banners.") : null;

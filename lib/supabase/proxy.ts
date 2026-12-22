@@ -26,11 +26,16 @@ export async function updateSession(request: NextRequest) {
     },
   });
 
-  // Validate the session and refresh expired tokens. Do not trust
-  // getSession() on the server — getUser() verifies the access token.
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  // Validate the session and refresh expired tokens. getClaims() checks the
+  // access token's signature against the project's public keys (cached), so
+  // most page loads skip the round trip to Supabase Auth that getUser() made.
+  // The API still verifies the token on every call.
+  const { data } = await supabase.auth.getClaims();
+  const claims = data?.claims;
+  const user =
+    claims && typeof claims.sub === "string"
+      ? { id: claims.sub, email: typeof claims.email === "string" ? claims.email : undefined }
+      : null;
 
   return { response, user, supabase };
 }

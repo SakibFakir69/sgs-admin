@@ -65,7 +65,7 @@ export function GamesClient() {
   const [pendingToggles, setPendingToggles] = useState<Record<string, boolean>>({});
 
   const { data: gamesData, error: queryError, isFetching: loading, refetch } = useGetGamesQuery(undefined, {
-    refetchOnMountOrArgChange: true,
+    refetchOnMountOrArgChange: 30,
   });
   const games = gamesData ?? null;
   const error = queryError ? rtkErrorMessage(queryError, "Unable to load games.") : null;

@@ -73,7 +73,7 @@ export function CouponsClient() {
     [search, status, page],
   );
   const { data: result, error: queryError, isFetching: loading, refetch } = useGetCouponsQuery(listArgs, {
-    refetchOnMountOrArgChange: true,
+    refetchOnMountOrArgChange: 30,
   });
   const error = queryError ? rtkErrorMessage(queryError, "Unable to load coupons.") : null;
 

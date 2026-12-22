@@ -96,7 +96,7 @@ export function NotificationsClient() {
   );
   const { data: result, error: queryError, isFetching: loading, refetch } = useGetNotificationsQuery(
     listArgs,
-    { refetchOnMountOrArgChange: true },
+    { refetchOnMountOrArgChange: 30 },
   );
   const error = queryError ? rtkErrorMessage(queryError, "Unable to load notifications.") : null;
 
