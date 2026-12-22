@@ -15,6 +15,8 @@ import { rtkErrorMessage, useGetGamesQuery, useSetGameActiveMutation } from "@/l
 import type { Game } from "@/lib/types";
 import { cn, formatNumber, slugify } from "@/lib/utils";
 
+import { ImportSupplierGameDialog } from "./ImportSupplierGameDialog";
+
 type StatusFilter = "all" | "active" | "inactive";
 
 /** A game is live for customers only when it is both active and published. */
@@ -56,6 +58,7 @@ const EMPTY_FORM: GameFormState = {
 export function GamesClient() {
   const searchParams = useSearchParams();
   const router = useRouter();
+  const [importOpen, setImportOpen] = useState(false);
   const pathname = usePathname();
   const { toast } = useToast();
   usePageTitle("Games");
@@ -283,12 +286,26 @@ export function GamesClient() {
               <Icon name="refresh" className={loading ? "animate-spin" : undefined} />
               Refresh
             </button>
+            <button type="button" className="btn-secondary" onClick={() => setImportOpen(true)}>
+              <Icon name="download" />
+              Add from RechargeGames
+            </button>
             <button type="button" className="btn-primary" onClick={openCreate}>
               <Icon name="add" />
               Add game
             </button>
           </>
         }
+      />
+
+      <ImportSupplierGameDialog
+        open={importOpen}
+        onClose={() => setImportOpen(false)}
+        existingSlugs={new Set((gamesData ?? []).map((g) => g.slug.toLowerCase()))}
+        onImported={() => {
+          setImportOpen(false);
+          void refetch();
+        }}
       />
 
       <section className="grid grid-cols-1 sm:grid-cols-3 gap-md" aria-label="Game counts">
