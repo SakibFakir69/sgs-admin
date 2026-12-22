@@ -886,3 +886,21 @@ export interface GameAnalytics {
     }
   >;
 }
+
+export interface AdminReview {
+  id: string;
+  user_id: string;
+  order_id: string;
+  game_id: string | null;
+  rating: number;
+  comment: string;
+  show_on_landing: boolean;
+  is_hidden: boolean;
+  created_at: string;
+  updated_at: string;
+  customer_name: string | null;
+  customer_email: string | null;
+  public_name: string;
+  game_name: string | null;
+  order_number: string | null;
+}

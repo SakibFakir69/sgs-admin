@@ -42,6 +42,7 @@ export const NAV_SECTIONS: NavSection[] = [
     items: [
       { href: "/coupons", label: "Coupons", icon: "confirmation_number" },
       { href: "/banners", label: "Banners", icon: "image" },
+      { href: "/reviews", label: "Reviews", icon: "star" },
       { href: "/notifications", label: "Notifications", icon: "notifications", badge: (c) => c.notifications.pending },
       { href: "/analytics", label: "Game Analytics", icon: "monitoring" },
       { href: "/reports", label: "Reports", icon: "analytics" },
