@@ -97,7 +97,7 @@ export function ImportSupplierGameDialog({
       open={open}
       onClose={onClose}
       title="Add a game from RechargeGames"
-      description="The game is added switched off. When you turn it on, its Bangladesh and global packages come in, switched off and with no price. Gift cards need no player ID: the customer gets the code on their order. Subscriptions are not supported yet."
+      description="The game is added switched off. When you turn it on, its Bangladesh and global packages come in, switched off and with no price. Gift cards need no player ID: the customer gets the code on their order. Subscriptions ask the customer for their account login at checkout."
       size="lg"
     >
       <div className="flex flex-col gap-sm">

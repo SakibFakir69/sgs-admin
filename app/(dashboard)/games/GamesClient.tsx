@@ -685,6 +685,11 @@ const GameCard = memo(function GameCard({
               {formatNumber(game.live_package_count)} on sale
             </span>
           ) : null}
+          {game.requires_account ? (
+            <span className="badge-info">Subscription · account login</span>
+          ) : !game.requires_uid && game.supplier_game_slug ? (
+            <span className="badge-info">Gift card · code</span>
+          ) : null}
           {game.requires_uid ? <span className="badge-violet">UID required</span> : null}
           {game.requires_server_id ? <span className="badge-info">Server ID required</span> : null}
           {unpublished ? <span className="badge-warning">Unpublished</span> : null}

@@ -35,6 +35,9 @@ export interface Game {
   display_order: number;
   requires_uid: boolean;
   requires_server_id: boolean;
+  /** Subscriptions: activated on the customer's account (email + password). */
+  requires_account?: boolean;
+  supplier_game_slug?: string | null;
   /** Present when the API includes package counts. */
   /** Packages the shop may sell (BD, global or an allowed region). */
   package_count?: number;

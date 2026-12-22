@@ -269,7 +269,7 @@ export function OrderDetailClient() {
   const canRefund = order.status === "failed" && order.refund_status !== "refunded";
   const canRetrySupplier =
     order.refund_status !== "refunded" &&
-    Boolean(order.supplier_id && order.supplier_product_key && order.player_id) &&
+    Boolean(order.supplier_id && order.supplier_product_key) &&
     (order.status === "failed" || (order.status === "confirmed" && supplierSubmitted && supplierFailed));
   const canSubmitSupplier = order.status === "confirmed" && supplierLinked && !supplierSubmitted;
   const supplierNeedsAction = order.status === "confirmed" && supplierLinked && (supplierFailed || !supplierSubmitted);
@@ -458,7 +458,15 @@ export function OrderDetailClient() {
             <dl className="grid grid-cols-1 sm:grid-cols-2 gap-sm">
               {[
                 { label: "Product", value: order.product_name },
-                { label: "Player ID", value: order.player_id || "—", mono: true },
+                notes?.delivery === "account"
+                  ? {
+                      label: "Subscription account",
+                      value: `${typeof notes.accountEmail === "string" ? notes.accountEmail : "—"} (password stored encrypted, deleted after delivery)`,
+                      mono: false,
+                    }
+                  : notes?.delivery === "code"
+                    ? { label: "Delivery", value: "Gift card code (shown to the customer once delivered)", mono: false }
+                    : { label: "Player ID", value: order.player_id || "—", mono: true },
                 ...(verifiedUsername ? [{ label: "Player name", value: verifiedUsername }] : []),
                 { label: "Game", value: order.game?.name || "—" },
                 { label: "Package", value: order.package?.name || "—" },
