@@ -41,8 +41,8 @@ export function SupplierPricingCard() {
         <div>
           <h2 className="section-title">Supplier pricing</h2>
           <p className="section-subtitle">
-            RechargeGames charges in USDT. This single rate converts those costs to taka, and automatic package prices are
-            calculated from it (cost × rate × (1 + margin)).
+            RechargeGames charges in USDT. This single rate converts those costs to taka (cost × rate), which is used to show
+            the profit on every package. Selling prices are entered by hand and never change with the rate.
           </p>
         </div>
         {saved === null && !isLoading ? <span className="badge-danger shrink-0">Not set</span> : null}

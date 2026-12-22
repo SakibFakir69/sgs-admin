@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, useCallback, useEffect, useMemo, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
+import { memo, useCallback, useEffect, useMemo, useState, type KeyboardEvent, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 
@@ -19,7 +19,6 @@ import {
   useSyncAllPricingMutation,
   useSyncPricingGameMutation,
   useUpdatePricingPackageMutation,
-  useUpdatePricingSettingsMutation,
 } from "@/lib/redux/api";
 import type { PricingGame, PricingMode, PricingPackage, SyncSummary } from "@/lib/types";
 import { cn, formatBDT, formatDateTime, formatNumber } from "@/lib/utils";
@@ -56,14 +55,6 @@ function regionLabel(region: string): string {
   if (isGlobalRegion(trimmed)) return "Global";
   if (/^(bd|bangladesh)$/i.test(trimmed)) return "BD";
   return trimmed.length <= 4 ? trimmed.toUpperCase() : trimmed;
-}
-
-function parseMargin(value: string): number | null | "invalid" {
-  const trimmed = value.trim();
-  if (trimmed === "") return null;
-  const n = Number(trimmed);
-  if (!Number.isFinite(n) || n < 0 || n > 1000) return "invalid";
-  return n;
 }
 
 function syncMessage(summary: SyncSummary): string {
@@ -159,7 +150,7 @@ export function GamePricingClient() {
     <div className="flex flex-col gap-lg lg:gap-xl">
       <PageHeader
         title="Game Pricing"
-        subtitle="Set profit margins and selling prices for your active games. Supplier costs come from RechargeGames."
+        subtitle="Enter selling prices for your active games. Supplier costs come from RechargeGames."
         actions={
           <>
             <button type="button" className="btn-secondary" onClick={() => void refetchGames()} disabled={gamesFetching}>
@@ -182,9 +173,8 @@ export function GamePricingClient() {
       <div className="flex items-start gap-sm rounded border border-border bg-surface px-md py-sm font-body text-body-sm text-secondary-text">
         <Icon name="info" className="text-info text-title-md shrink-0 mt-[2px]" />
         <p>
-          Prices also sync automatically from RechargeGames every day. Only Bangladesh-server and global top-up packages are kept. Auto
-          packages follow <span className="text-primary-text">supplier cost × (1 + margin)</span>; manual prices are never
-          overwritten.
+          Supplier costs sync from RechargeGames every day; only Bangladesh-server and global top-up packages are kept. You enter every
+          selling price by hand, and sync never changes it. Profit is <span className="text-primary-text">selling price − supplier cost</span>.
         </p>
       </div>
 
@@ -285,7 +275,7 @@ export function GamePricingClient() {
                 <EmptyState
                   icon="sports_esports"
                   title="No active games to price"
-                  description="Only active games can be priced. Activate a game on the Games page, then come back to set its margin and prices."
+                  description="Only active games can be priced. Activate a game on the Games page, then come back to set its prices."
                   action={
                     <Link href="/games" className="btn-primary">
                       <Icon name="sports_esports" />
@@ -337,7 +327,6 @@ const GameListItem = memo(function GameListItem({
         <span className="block truncate font-label text-label-md text-primary-text">{game.name}</span>
         <span className="block truncate font-body text-body-sm text-secondary-text tabular-nums">
           {stats ? `${stats.live}/${stats.total} live` : "—"}
-          {game.profit_margin !== null && game.profit_margin !== undefined ? ` · ${game.profit_margin}% margin` : " · no margin"}
         </span>
       </span>
       {stats && stats.unconfigured > 0 ? (
@@ -356,7 +345,6 @@ function GameDetail({ gameId, usdtRate, supplierReady }: { gameId: string; usdtR
   const { data, error, isLoading, isFetching, refetch } = useGetPricingGameQuery(gameId, {
     refetchOnMountOrArgChange: 30,
   });
-  const [updateSettings, { isLoading: savingSettings }] = useUpdatePricingSettingsMutation();
   const [syncGame, { isLoading: syncing }] = useSyncPricingGameMutation();
   const [updatePackage] = useUpdatePricingPackageMutation();
   const [busy, setBusy] = useState<Record<string, boolean>>({});
@@ -364,44 +352,6 @@ function GameDetail({ gameId, usdtRate, supplierReady }: { gameId: string; usdtR
 
   const game = data?.game ?? null;
   const packages = useMemo(() => data?.packages ?? [], [data]);
-
-  // settings draft (null = untouched, follows server value)
-  const [marginDraft, setMarginDraft] = useState<string | null>(null);
-  const [modeDraft, setModeDraft] = useState<PricingMode | null>(null);
-  const savedMargin = game?.profit_margin ?? null;
-  const marginInput = marginDraft ?? (savedMargin === null ? "" : String(savedMargin));
-  const modeInput: PricingMode = modeDraft ?? game?.pricing_mode ?? "AUTO";
-  const parsedMargin = parseMargin(marginInput);
-  const marginChanged = parsedMargin !== "invalid" && parsedMargin !== savedMargin;
-  const modeChanged = Boolean(game) && modeInput !== game?.pricing_mode;
-  const settingsDirty = marginChanged || modeChanged;
-  const previewMargin = marginChanged && typeof parsedMargin === "number" ? parsedMargin : null;
-
-  async function saveSettings(event: FormEvent) {
-    event.preventDefault();
-    if (!game) return;
-    if (parsedMargin === "invalid") {
-      toast("Profit margin must be between 0 and 1000%.", "error");
-      return;
-    }
-    const body: { profitMargin?: number | null; pricingMode?: PricingMode } = {};
-    if (marginChanged) body.profitMargin = parsedMargin;
-    if (modeChanged) body.pricingMode = modeInput;
-    try {
-      await updateSettings({ gameId: game.id, body }).unwrap();
-      setMarginDraft(null);
-      setModeDraft(null);
-      toast(
-        !marginChanged
-          ? "Pricing settings saved."
-          : usdtRate === null
-            ? "Margin saved. Prices are set once the USDT rate is set in Settings."
-            : "Margin saved — selling prices updated.",
-      );
-    } catch (err) {
-      toast(rtkErrorMessage(err, "Unable to save pricing settings."), "error");
-    }
-  }
 
   async function handleSync() {
     try {
@@ -459,8 +409,6 @@ function GameDetail({ gameId, usdtRate, supplierReady }: { gameId: string; usdtR
   if (!game) return null;
 
   const stats = game.stats;
-  const sampleCost = packages.find((p) => p.supplier_cost_bdt !== null && p.supplier_cost_bdt !== undefined)?.supplier_cost_bdt ?? 100;
-  const marginForSample = typeof parsedMargin === "number" ? parsedMargin : null;
 
   return (
     <>
@@ -490,12 +438,10 @@ function GameDetail({ gameId, usdtRate, supplierReady }: { gameId: string; usdtR
       </article>
 
       {stats ? (
-        <section className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-sm" aria-label="Package statistics">
+        <section className="grid grid-cols-2 sm:grid-cols-4 gap-sm" aria-label="Package statistics">
           {[
             { label: "Packages", value: stats.total, tone: "text-primary-text" },
             { label: "Live", value: stats.live, tone: "text-acid-lime" },
-            { label: "Auto", value: stats.auto, tone: "text-info" },
-            { label: "Manual", value: stats.manual, tone: "text-warning" },
             { label: "Out of stock", value: stats.unavailable, tone: stats.unavailable ? "text-danger" : "text-primary-text" },
             { label: "Need a price", value: stats.unconfigured, tone: stats.unconfigured ? "text-warning" : "text-primary-text" },
           ].map((item) => (
@@ -522,100 +468,22 @@ function GameDetail({ gameId, usdtRate, supplierReady }: { gameId: string; usdtR
         onChanged={() => void refetch()}
       />
 
-      <form className="card card-pad flex flex-col gap-md" onSubmit={saveSettings}>
-        <header>
-          <h3 className="section-title">Profit margin</h3>
-          <p className="section-subtitle">
-            Saving a margin sets the selling price of every Auto package, and every package with no price yet, in the regions switched on for {game.name}. Manual prices stay as they are.
-          </p>
-        </header>
-        {usdtRate === null ? (
-          <p className="rounded border border-warning/40 bg-warning-container p-sm font-body text-body-sm text-on-warning-container">
-            No USDT to BDT rate is set, so the margin is saved but no selling price or profit can be worked out yet.{" "}
-            <Link href="/settings#supplier-pricing" className="underline font-label text-label-md">
-              Set the rate in Settings
-            </Link>{" "}
-            and every game is priced at once.
-          </p>
-        ) : null}
-        <div className="grid grid-cols-1 md:grid-cols-[200px_minmax(0,1fr)_minmax(0,1fr)] gap-md items-start">
-          <div>
-            <label className="field-label" htmlFor="pricing-margin">
-              Profit margin (%)
-            </label>
-            <div className="relative">
-              <input
-                id="pricing-margin"
-                className={cn("input pr-8 tabular-nums", parsedMargin === "invalid" && "border-danger")}
-                type="number"
-                inputMode="decimal"
-                min={0}
-                max={1000}
-                step="0.1"
-                placeholder="e.g. 12"
-                value={marginInput}
-                onChange={(event) => setMarginDraft(event.target.value)}
-                aria-invalid={parsedMargin === "invalid"}
-                aria-describedby="pricing-margin-hint"
-              />
-              <span className="absolute right-3 top-1/2 -translate-y-1/2 text-secondary-text pointer-events-none">%</span>
-            </div>
-            <p id="pricing-margin-hint" className="mt-xs font-body text-body-sm text-secondary-text">
-              {parsedMargin === "invalid" ? "Use a value between 0 and 1000." : "Leave empty to clear."}
-            </p>
-          </div>
-          <fieldset>
-            <legend className="field-label">Default mode for new packages</legend>
-            <ModeToggle value={modeInput} onChange={setModeDraft} label="Default pricing mode" />
-            <p className="mt-xs font-body text-body-sm text-secondary-text">
-              {modeInput === "AUTO" ? "New packages are priced from cost + margin." : "New packages need a price set by hand."}
-            </p>
-          </fieldset>
-          <div className="rounded border border-border bg-midnight-ink p-sm" aria-live="polite">
-            <p className="font-label text-label-sm text-secondary-text">Live preview</p>
-            {marginForSample === null || usdtRate === null ? (
-              <p className="font-body text-body-sm text-secondary-text mt-xs">
-                {usdtRate === null ? "Set the USDT rate in Settings to preview prices." : "Enter a margin to preview prices."}
-              </p>
-            ) : (
-              <p className="font-body text-body-sm text-primary-text mt-xs tabular-nums">
-                Cost {money(sampleCost)} × (1 + {marginForSample}%) ={" "}
-                <span className="font-label text-label-md text-acid-lime">{money(sampleCost * (1 + marginForSample / 100))}</span>
-                <span className="block text-secondary-text">Profit {money(sampleCost * (marginForSample / 100))} per sale</span>
-              </p>
-            )}
-          </div>
-        </div>
-        <div className="flex flex-wrap items-center justify-end gap-sm border-t border-border pt-md">
-          {previewMargin !== null ? (
-            <span className="mr-auto font-body text-body-sm text-warning">
-              Previewing {previewMargin}% in the table below — save to apply.
-            </span>
-          ) : null}
-          <button
-            type="button"
-            className="btn-ghost btn-sm"
-            disabled={!settingsDirty && marginDraft === null}
-            onClick={() => {
-              setMarginDraft(null);
-              setModeDraft(null);
-            }}
-          >
-            Reset
-          </button>
-          <button type="submit" className="btn-primary btn-sm" disabled={!settingsDirty || savingSettings || parsedMargin === "invalid"}>
-            <Icon name="check" />
-            {savingSettings ? "Saving…" : "Save settings"}
-          </button>
-        </div>
-      </form>
+      {usdtRate === null ? (
+        <p className="rounded border border-warning/40 bg-warning-container p-sm font-body text-body-sm text-on-warning-container">
+          No USDT to BDT rate is set, so supplier costs and profit cannot be shown yet.{" "}
+          <Link href="/settings#supplier-pricing" className="underline font-label text-label-md">
+            Set the rate in Settings
+          </Link>
+          .
+        </p>
+      ) : null}
 
       <article className="table-shell">
         <header className="px-md py-md border-b border-border flex flex-col md:flex-row md:items-center justify-between gap-sm">
           <div>
             <h3 className="section-title">Packages ({packages.length})</h3>
             <p className="section-subtitle">
-              Auto follows the margin. Switch a package to Manual to type your own price.
+              Type each selling price and press Enter or Save. Profit is the price minus the supplier cost.
               {belowCostCount > 0 ? (
                 <span className="text-danger">
                   {" "}
@@ -640,12 +508,11 @@ function GameDetail({ gameId, usdtRate, supplierReady }: { gameId: string; usdtR
         </header>
 
         <div
-          className="hidden lg:grid grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_150px_minmax(0,1.2fr)_minmax(0,0.9fr)_90px] gap-md px-md py-sm border-b border-border font-label text-label-sm text-secondary-text"
+          className="hidden lg:grid grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,1.2fr)_minmax(0,0.9fr)_90px] gap-md px-md py-sm border-b border-border font-label text-label-sm text-secondary-text"
           aria-hidden="true"
         >
           <span>Package</span>
           <span className="text-right">Supplier cost</span>
-          <span>Mode</span>
           <span>Selling price</span>
           <span className="text-right">Profit</span>
           <span className="text-right">Active</span>
@@ -668,7 +535,7 @@ function GameDetail({ gameId, usdtRate, supplierReady }: { gameId: string; usdtR
         ) : (
           <ul className="divide-y divide-border">
             {filteredPackages.map((pkg) => (
-              <PackageRow key={pkg.id} pkg={pkg} busy={Boolean(busy[pkg.id])} previewMargin={previewMargin} onPatch={patchPackage} />
+              <PackageRow key={pkg.id} pkg={pkg} busy={Boolean(busy[pkg.id])} onPatch={patchPackage} />
             ))}
           </ul>
         )}
@@ -682,38 +549,34 @@ function GameDetail({ gameId, usdtRate, supplierReady }: { gameId: string; usdtR
 const PackageRow = memo(function PackageRow({
   pkg,
   busy,
-  previewMargin,
   onPatch,
 }: {
   pkg: PricingPackage;
   busy: boolean;
-  previewMargin: number | null;
   onPatch: (pkg: PricingPackage, body: PackagePatch, success?: string) => Promise<boolean>;
 }) {
-  const isAuto = pkg.pricing_mode === "AUTO";
   const cost = pkg.supplier_cost_bdt;
   const hasCost = cost !== null && cost !== undefined;
   const [priceDraft, setPriceDraft] = useState<string | null>(null);
-  const priceInput = priceDraft ?? String(pkg.selling_price ?? "");
+  const priceInput = priceDraft ?? (Number(pkg.selling_price) > 0 ? String(pkg.selling_price) : "");
   const draftNumber = Number(priceInput);
-  const draftValid = priceInput.trim() !== "" && Number.isFinite(draftNumber) && draftNumber >= 0 && draftNumber <= 10_000_000;
+  const draftValid = priceInput.trim() === "" || (Number.isFinite(draftNumber) && draftNumber >= 0 && draftNumber <= 10_000_000);
   const priceDirty =
-    !isAuto && priceDraft !== null && draftValid && Math.abs(round2(draftNumber) - Number(pkg.selling_price)) >= 0.005;
+    priceDraft !== null &&
+    priceInput.trim() !== "" &&
+    draftValid &&
+    Math.abs(round2(draftNumber) - Number(pkg.selling_price)) >= 0.005;
 
-  const previewing = isAuto && previewMargin !== null && hasCost;
-  const effectivePrice = previewing
-    ? round2((cost as number) * (1 + (previewMargin as number) / 100))
-    : !isAuto && priceDraft !== null && draftValid
-      ? draftNumber
-      : Number(pkg.selling_price) || 0;
-
-  const profit = hasCost && effectivePrice > 0 ? round2(effectivePrice - (cost as number)) : pkg.expected_profit_bdt;
+  // Profit follows what is typed, before it is saved.
+  const effectivePrice = priceDraft !== null && draftValid && priceInput.trim() !== "" ? draftNumber : Number(pkg.selling_price) || 0;
+  const profit = hasCost && effectivePrice > 0 ? round2(effectivePrice - (cost as number)) : null;
   const profitPct =
     hasCost && (cost as number) > 0 && effectivePrice > 0
       ? round2(((effectivePrice - (cost as number)) / (cost as number)) * 100)
-      : pkg.effective_margin_pct;
+      : null;
   const belowCost = hasCost && effectivePrice > 0 && effectivePrice < (cost as number);
   const outOfStock = !pkg.supplier_available;
+  const unpriced = !(Number(pkg.selling_price) > 0);
 
   async function savePrice() {
     if (!priceDirty) return;
@@ -730,21 +593,10 @@ const PackageRow = memo(function PackageRow({
     }
   }
 
-  async function changeMode(next: PricingMode) {
-    if (next === pkg.pricing_mode) return;
-    if (next === "AUTO" && !pkg.can_auto_calculate) return;
-    setPriceDraft(null);
-    await onPatch(
-      pkg,
-      { pricingMode: next },
-      next === "AUTO" ? `${pkg.name} now follows the margin.` : `${pkg.name} switched to manual.`,
-    );
-  }
-
   return (
     <li
       className={cn(
-        "grid grid-cols-2 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_150px_minmax(0,1.2fr)_minmax(0,0.9fr)_90px] gap-x-md gap-y-sm px-md py-md items-center transition-colors",
+        "grid grid-cols-2 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,1.2fr)_minmax(0,0.9fr)_90px] gap-x-md gap-y-sm px-md py-md items-center transition-colors",
         !pkg.is_active && "bg-midnight-ink/40",
         belowCost && "bg-danger-container/30",
       )}
@@ -761,6 +613,7 @@ const PackageRow = memo(function PackageRow({
           ) : null}
           {outOfStock ? <span className="badge-danger">Out of stock at supplier</span> : null}
           {belowCost ? <span className="badge-danger">Below cost</span> : null}
+          {unpriced ? <span className="badge-warning">Needs a price</span> : null}
         </div>
       </div>
 
@@ -776,36 +629,9 @@ const PackageRow = memo(function PackageRow({
         )}
       </div>
 
-      <div>
-        <p className="lg:hidden font-label text-label-sm text-secondary-text mb-xs">Mode</p>
-        <ModeToggle
-          value={pkg.pricing_mode}
-          onChange={(next) => void changeMode(next)}
-          disabled={busy}
-          autoDisabled={!pkg.can_auto_calculate}
-          autoDisabledReason="Needs a supplier cost, the USDT rate and a game margin"
-          label={`Pricing mode for ${pkg.name}`}
-          size="sm"
-        />
-      </div>
 
       <div className="min-w-0">
         <p className="lg:hidden font-label text-label-sm text-secondary-text mb-xs">Selling price</p>
-        {isAuto ? (
-          <div className="tabular-nums">
-            <p className={cn("font-label text-label-md", previewing ? "text-warning" : "text-primary-text")}>
-              {money(effectivePrice)}
-              {previewing ? <span className="ml-xs font-body text-body-sm">(preview)</span> : null}
-            </p>
-            {previewing ? (
-              <p className="font-body text-body-sm text-secondary-text">Now {money(pkg.selling_price)}</p>
-            ) : pkg.suggested_selling_price === null ? (
-              <p className="font-body text-body-sm text-warning">Can’t auto-calculate</p>
-            ) : (
-              <p className="font-body text-body-sm text-secondary-text">From margin</p>
-            )}
-          </div>
-        ) : (
           <div className="flex items-center gap-xs">
             <div className="relative flex-1 min-w-0 max-w-[150px]">
               <span className="absolute left-3 top-1/2 -translate-y-1/2 text-secondary-text pointer-events-none">৳</span>
@@ -815,6 +641,7 @@ const PackageRow = memo(function PackageRow({
                 min={0}
                 step="0.01"
                 className={cn("input pl-7 h-9 tabular-nums", (belowCost || !draftValid) && "border-danger")}
+                placeholder="Enter price"
                 value={priceInput}
                 onChange={(event) => setPriceDraft(event.target.value)}
                 onKeyDown={onPriceKey}
@@ -839,12 +666,6 @@ const PackageRow = memo(function PackageRow({
               </>
             ) : null}
           </div>
-        )}
-        {!isAuto && pkg.suggested_selling_price !== null ? (
-          <p className="font-body text-body-sm text-secondary-text mt-[2px] tabular-nums">
-            Suggested {money(pkg.suggested_selling_price)}
-          </p>
-        ) : null}
       </div>
 
       <div className="lg:text-right tabular-nums">
@@ -886,59 +707,6 @@ const PackageRow = memo(function PackageRow({
 });
 
 /* ---------------------------------------------------------------- pieces */
-
-function ModeToggle({
-  value,
-  onChange,
-  disabled,
-  autoDisabled,
-  autoDisabledReason,
-  label,
-  size = "md",
-}: {
-  value: PricingMode;
-  onChange: (next: PricingMode) => void;
-  disabled?: boolean;
-  autoDisabled?: boolean;
-  autoDisabledReason?: string;
-  label: string;
-  size?: "sm" | "md";
-}) {
-  const options: Array<{ value: PricingMode; text: string; hint: string }> = [
-    { value: "AUTO", text: "Auto", hint: "Price = supplier cost + margin" },
-    { value: "MANUAL", text: "Manual", hint: "Type your own price" },
-  ];
-  return (
-    <div role="radiogroup" aria-label={label} className="inline-flex rounded border border-border bg-midnight-ink p-[2px]">
-      {options.map((option) => {
-        const checked = value === option.value;
-        const blockedAuto = option.value === "AUTO" && autoDisabled && !checked;
-        return (
-          <button
-            key={option.value}
-            type="button"
-            role="radio"
-            aria-checked={checked}
-            disabled={disabled || blockedAuto}
-            title={blockedAuto ? autoDisabledReason : option.hint}
-            onClick={() => onChange(option.value)}
-            className={cn(
-              "rounded font-label transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-50",
-              size === "sm" ? "px-sm py-[3px] text-label-sm" : "px-md py-xs text-label-md",
-              checked
-                ? option.value === "AUTO"
-                  ? "bg-info-container text-on-info-container"
-                  : "bg-warning-container text-on-warning-container"
-                : "text-secondary-text hover:text-primary-text",
-            )}
-          >
-            {option.text}
-          </button>
-        );
-      })}
-    </div>
-  );
-}
 
 function Banner({
   tone,
