@@ -643,8 +643,16 @@ const GameCard = memo(function GameCard({
         </div>
         <div className="flex flex-wrap gap-xs">
           {pkgCount !== null ? (
-            <span className="badge-neutral">
+            <span className="badge-neutral" title="Bangladesh, global and allowed-region packages">
               {formatNumber(pkgCount)} package{pkgCount === 1 ? "" : "s"}
+            </span>
+          ) : null}
+          {typeof game.live_package_count === "number" ? (
+            <span
+              className={live && game.live_package_count > 0 ? "badge-success" : "badge-warning"}
+              title="Switched on, in stock and priced: what customers can buy"
+            >
+              {formatNumber(game.live_package_count)} on sale
             </span>
           ) : null}
           {game.requires_uid ? <span className="badge-violet">UID required</span> : null}

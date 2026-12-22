@@ -36,7 +36,12 @@ export interface Game {
   requires_uid: boolean;
   requires_server_id: boolean;
   /** Present when the API includes package counts. */
+  /** Packages the shop may sell (BD, global or an allowed region). */
   package_count?: number;
+  /** Of those, switched on. */
+  active_package_count?: number;
+  /** Of those, buyable by customers right now. */
+  live_package_count?: number;
   packages_count?: number;
   created_at: string;
   updated_at?: string;
