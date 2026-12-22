@@ -7,11 +7,11 @@ import { useToast } from "@/components/ui/Toast";
 import { apiFetch } from "@/lib/api";
 import { formatNumber } from "@/lib/utils";
 
-/** Top-ups and subscriptions are listed by default; gift cards and the rest on request. */
-function kindOf(kind: string | undefined): "topup" | "subscription" | "other" {
+/** Top-ups are listed by default; gift cards and anything else on request. */
+function kindOf(kind: string | undefined): "topup" | "giftcard" | "other" {
   const k = (kind ?? "topup").toLowerCase();
-  if (k === "topup" || k === "top-up" || k === "top_up") return "topup";
-  if (k.includes("subscri") || k.includes("membership") || k.includes("pass")) return "subscription";
+  if (k === "topup") return "topup";
+  if (k === "giftcard") return "giftcard";
   return "other";
 }
 
@@ -70,7 +70,7 @@ export function ImportSupplierGameDialog({
     const term = search.trim().toLowerCase();
     return (games ?? []).filter(
       (g) =>
-        (showGiftCards || kindOf(g.kind) !== "other") &&
+        (showGiftCards || kindOf(g.kind) === "topup") &&
         (!term || g.name.toLowerCase().includes(term) || g.slug.includes(term)),
     );
   }, [games, search, showGiftCards]);
@@ -97,7 +97,7 @@ export function ImportSupplierGameDialog({
       open={open}
       onClose={onClose}
       title="Add a game from RechargeGames"
-      description="The game is added switched off. When you turn it on, its Bangladesh and global packages come in, switched off and with no price."
+      description="The game is added switched off. When you turn it on, its Bangladesh and global packages come in, switched off and with no price. Gift cards need no player ID: the customer gets the code on their order. Subscriptions are not supported yet."
       size="lg"
     >
       <div className="flex flex-col gap-sm">
@@ -112,7 +112,7 @@ export function ImportSupplierGameDialog({
           />
           <label className="flex items-center gap-xs font-body text-body-sm text-secondary-text">
             <input type="checkbox" checked={showGiftCards} onChange={(e) => setShowGiftCards(e.target.checked)} />
-            Show gift cards and others
+            Show gift cards
           </label>
         </div>
         {loadError ? (
@@ -131,7 +131,7 @@ export function ImportSupplierGameDialog({
                   <div className="min-w-0 flex-1">
                     <p className="font-label text-label-md text-primary-text">
                       {g.name} <span className="font-mono text-mono-sm text-secondary-text">{g.slug}</span>{" "}
-                        {kindOf(g.kind) === "subscription" ? <span className="badge-info">Subscription</span> : kindOf(g.kind) === "other" ? <span className="badge-neutral">{g.kind}</span> : null}
+                        {kindOf(g.kind) === "giftcard" ? <span className="badge-info">Gift card</span> : kindOf(g.kind) === "other" ? <span className="badge-neutral">{g.kind}</span> : null}
                     </p>
                     <p className="font-body text-body-sm text-secondary-text truncate">
                       {g.products !== null ? `${formatNumber(g.products)} packs` : "Packs: —"}
