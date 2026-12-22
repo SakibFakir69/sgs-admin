@@ -11,8 +11,6 @@ import { safeRedirectPath } from "@/lib/safe-redirect";
 const ERROR_COPY: Record<string, string> = {
   forbidden: "This account does not have admin access. Only active admin and super admin accounts can enter this console.",
   session: "Your session expired. Please sign in again.",
-  callback: "Google sign-in could not be completed. Please try again.",
-  cancelled: "Google sign-in was cancelled.",
   unavailable: "The admin API server is unreachable. Make sure the NestJS server is running, then try again.",
   credentials: "Invalid email or password.",
 };
@@ -31,7 +29,6 @@ export function LoginForm() {
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [googleLoading, setGoogleLoading] = useState(false);
   const [error, setError] = useState<string | null>(
     errorParam ? ERROR_COPY[errorParam] ?? "Sign-in failed. Please try again." : null,
   );
@@ -115,27 +112,6 @@ export function LoginForm() {
       setError("Sign-in failed unexpectedly. Please try again.");
     } finally {
       setLoading(false);
-    }
-  }
-
-  async function handleGoogle() {
-    setError(null);
-    setGoogleLoading(true);
-    try {
-      const supabase = createClient();
-      const next = safeNext(nextParam);
-      const redirectTo = `${window.location.origin}/auth/callback${next !== "/" ? `?next=${encodeURIComponent(next)}` : ""}`;
-      const { error: oauthError } = await supabase.auth.signInWithOAuth({
-        provider: "google",
-        options: { redirectTo, queryParams: { prompt: "select_account" } },
-      });
-      if (oauthError) {
-        setError(ERROR_COPY.callback);
-        setGoogleLoading(false);
-      }
-    } catch {
-      setError(ERROR_COPY.callback);
-      setGoogleLoading(false);
     }
   }
 
@@ -250,7 +226,7 @@ export function LoginForm() {
                     onChange={(event) => setEmail(event.target.value)}
                     placeholder="admin@sevengameshop.com"
                     className="input pl-9"
-                    disabled={loading || googleLoading}
+                    disabled={loading}
                     required
                   />
                 </div>
@@ -273,7 +249,7 @@ export function LoginForm() {
                     onChange={(event) => setPassword(event.target.value)}
                     placeholder="••••••••"
                     className="input pl-9 pr-10"
-                    disabled={loading || googleLoading}
+                    disabled={loading}
                     required
                   />
                   <button
@@ -287,7 +263,7 @@ export function LoginForm() {
                 </div>
               </div>
 
-              <button type="submit" className="btn-primary w-full py-sm" disabled={loading || googleLoading}>
+              <button type="submit" className="btn-primary w-full py-sm" disabled={loading}>
                 {loading ? (
                   <>
                     <Icon name="refresh" className="animate-spin" />
@@ -301,31 +277,6 @@ export function LoginForm() {
                 )}
               </button>
             </form>
-
-            <div className="flex items-center gap-sm">
-              <span className="h-px flex-1 bg-border" />
-              <span className="font-label text-label-sm text-muted-text uppercase tracking-wider">or</span>
-              <span className="h-px flex-1 bg-border" />
-            </div>
-
-            <button
-              type="button"
-              className="btn-secondary w-full py-sm"
-              onClick={handleGoogle}
-              disabled={loading || googleLoading}
-            >
-              {googleLoading ? (
-                <>
-                  <Icon name="refresh" className="animate-spin" />
-                  Redirecting to Google…
-                </>
-              ) : (
-                <>
-                  <Icon name="account_balance" />
-                  Continue with Google
-                </>
-              )}
-            </button>
           </div>
 
           <p className="mt-md text-center font-body text-body-sm text-muted-text">

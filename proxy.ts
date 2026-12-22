@@ -3,7 +3,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { SupabaseConfigError } from "@/lib/supabase/env";
 import { updateSession } from "@/lib/supabase/proxy";
 
-const PUBLIC_PATHS = ["/login", "/auth/callback", "/access-denied"];
+const PUBLIC_PATHS = ["/login", "/access-denied"];
 
 function isPublic(pathname: string) {
   return PUBLIC_PATHS.some((path) => pathname === path || pathname.startsWith(`${path}/`));
