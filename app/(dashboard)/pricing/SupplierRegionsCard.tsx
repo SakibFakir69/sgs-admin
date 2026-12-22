@@ -14,14 +14,16 @@ interface SupplierRegion {
   products: number;
   outOfStock: number;
   kind: "bd" | "global" | "foreign" | "unknown";
-  sold: boolean;
-  allowedByAdmin: boolean;
+  defaultOn: boolean;
+  enabled: boolean;
   localPackages: number;
   activePackages: number;
+  livePackages: number;
+  onSupplier: boolean;
 }
 
 interface SupplierRegionsResponse {
-  extraRegions: string[];
+  rules: { extra: string[]; disabled: string[] };
   regions: SupplierRegion[];
   supplierError: string | null;
 }
@@ -34,9 +36,9 @@ const KIND_LABEL: Record<SupplierRegion["kind"], string> = {
 };
 
 /**
- * Shows which supplier regions a game is sold in. Bangladesh and global are
- * always sold; another region can be switched on for this game when the
- * supplier has no Bangladesh or global listing for it.
+ * Every region of a game with an on/off switch. Bangladesh and global start
+ * on, other countries start off; the admin decides for each game. A region
+ * that is off is hidden from customers, the order form and the counts.
  */
 export function SupplierRegionsCard({
   gameId,
@@ -59,7 +61,7 @@ export function SupplierRegionsCard({
     try {
       setData(await apiFetch<SupplierRegionsResponse>(`/admin/pricing/games/${gameId}/regions`));
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Unable to load supplier regions.");
+      setError(err instanceof Error ? err.message : "Unable to load regions.");
     } finally {
       setLoading(false);
     }
@@ -69,43 +71,39 @@ export function SupplierRegionsCard({
     void load();
   }, [load]);
 
-  async function toggle(region: SupplierRegion, next: boolean) {
-    if (!data) return;
-    const extra = new Set(data.extraRegions);
-    if (next) extra.add(region.region);
-    else extra.delete(region.region);
+  async function toggle(region: SupplierRegion, enabled: boolean) {
     setSaving(region.region);
     try {
       const result = await apiFetch<SupplierRegionsResponse>(`/admin/pricing/games/${gameId}/regions`, {
         method: "PUT",
-        json: { regions: [...extra] },
+        json: { region: region.region, enabled },
       });
       setData(result);
       toast(
-        next
-          ? `${region.label} packages are imported for ${gameName}. Switch them on and set prices below.`
-          : `${region.label} packages are no longer sold for ${gameName}.`,
+        enabled
+          ? `${region.label} is on for ${gameName}. New packages start switched off: turn them on and set prices below.`
+          : `${region.label} is off for ${gameName}. Its packages are hidden from customers.`,
       );
       onChanged();
     } catch (err) {
-      toast(err instanceof Error ? err.message : "Unable to save regions.", "error");
+      toast(err instanceof Error ? err.message : "Unable to save the region.", "error");
     } finally {
       setSaving(null);
     }
   }
 
   const regions = data?.regions ?? [];
-  const soldCount = regions.filter((r) => r.sold).length;
-  const nothingSold = Boolean(data) && regions.length > 0 && soldCount === 0;
+  const onCount = regions.filter((r) => r.enabled).length;
+  const nothingOn = Boolean(data) && regions.length > 0 && onCount === 0;
 
   return (
     <section className="card card-pad flex flex-col gap-md">
       <header className="flex flex-wrap items-start justify-between gap-sm">
         <div>
-          <h3 className="section-title">Supplier regions</h3>
+          <h3 className="section-title">Regions</h3>
           <p className="section-subtitle">
-            Bangladesh and global packages are always sold. If {gameName} has neither, switch on the region your
-            customers&apos; accounts are on.
+            Choose which regions of {gameName} customers can buy. Bangladesh and global start on, other countries
+            start off.
           </p>
         </div>
         <button type="button" className="btn-ghost btn-sm" onClick={() => void load()} disabled={loading}>
@@ -114,10 +112,10 @@ export function SupplierRegionsCard({
         </button>
       </header>
 
-      {nothingSold ? (
+      {nothingOn ? (
         <p className="rounded border border-warning/40 bg-warning-container p-sm font-body text-body-sm text-on-warning-container">
-          RechargeGames has no Bangladesh or global packages for {gameName}, so none are shown to customers. Switch on
-          one region below to sell it.
+          Every region of {gameName} is off, so customers see no packages. Switch on the region your customers&apos;
+          accounts are on.
         </p>
       ) : null}
 
@@ -129,40 +127,44 @@ export function SupplierRegionsCard({
 
       {loading && !data ? (
         <p className="font-body text-body-sm text-secondary-text">Loading regions…</p>
-      ) : regions.length === 0 && !data?.supplierError && !error ? (
-        <p className="font-body text-body-sm text-secondary-text">The supplier lists no regions for this game.</p>
+      ) : regions.length === 0 && !error ? (
+        <p className="font-body text-body-sm text-secondary-text">This game has no regions yet. Sync prices first.</p>
       ) : regions.length > 0 ? (
         <ul className="flex flex-col divide-y divide-border rounded border border-border">
           {regions.map((region) => {
-            const locked = region.kind !== "foreign" || !region.region;
+            const switchable = Boolean(region.region);
             return (
               <li key={region.region || region.label} className="flex flex-wrap items-center gap-md px-md py-sm">
                 <div className="min-w-0 flex-1">
-                  <p className="font-label text-label-md text-primary-text">{region.label}</p>
+                  <p className="font-label text-label-md text-primary-text">
+                    {region.label}{" "}
+                    <span className="font-body text-body-sm text-secondary-text">· {KIND_LABEL[region.kind]}</span>
+                  </p>
                   <p className="font-body text-body-sm text-secondary-text">
-                    {KIND_LABEL[region.kind]} · {formatNumber(region.products)} on supplier
-                    {region.outOfStock ? ` (${formatNumber(region.outOfStock)} out of stock)` : ""} ·{" "}
-                    {formatNumber(region.activePackages)} of {formatNumber(region.localPackages)} switched on here
+                    {region.onSupplier
+                      ? `${formatNumber(region.products)} on supplier${
+                          region.outOfStock ? ` (${formatNumber(region.outOfStock)} out of stock)` : ""
+                        } · `
+                      : "Not on supplier · "}
+                    {formatNumber(region.localPackages)} in shop · {formatNumber(region.livePackages)} on sale
                   </p>
                 </div>
-                <span className={cn("badge", region.sold ? "badge-success" : "badge-neutral")}>
-                  {region.sold ? "Sold" : "Hidden"}
+                <span className={cn("badge", region.enabled ? "badge-success" : "badge-neutral")}>
+                  {region.enabled ? "On" : "Off"}
                 </span>
-                {locked ? (
-                  <span className="font-body text-body-sm text-secondary-text w-[120px] text-right">
-                    {region.kind === "foreign" ? "—" : "Always sold"}
-                  </span>
-                ) : (
-                  <label className="flex items-center gap-sm font-body text-body-sm text-secondary-text w-[120px] justify-end">
+                {switchable ? (
+                  <label className="flex items-center gap-sm font-body text-body-sm text-secondary-text w-[110px] justify-end">
                     <Switch
-                      checked={region.allowedByAdmin}
+                      checked={region.enabled}
                       onChange={(next) => void toggle(region, next)}
                       disabled={saving !== null}
-                      label={`Sell ${region.label} packages`}
+                      label={`${region.enabled ? "Turn off" : "Turn on"} ${region.label} for ${gameName}`}
                       size="sm"
                     />
-                    {saving === region.region ? "Saving…" : "Sell"}
+                    {saving === region.region ? "Saving…" : region.enabled ? "On" : "Off"}
                   </label>
+                ) : (
+                  <span className="font-body text-body-sm text-secondary-text w-[110px] text-right">Always on</span>
                 )}
               </li>
             );
