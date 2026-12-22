@@ -385,7 +385,9 @@ export function PackagesClient() {
                     </thead>
                     <tbody>
                       {packages.map((pkg) => {
-                        const cost = pkg.price === null || pkg.price === undefined ? null : Number(pkg.price);
+                        // A cost of 0 means it is not worked out yet (no USDT rate),
+                        // not that the package is free: show no profit then.
+                        const cost = Number(pkg.price) > 0 ? Number(pkg.price) : null;
                         const selling = Number(pkg.selling_price) || 0;
                         const profit = cost === null || selling <= 0 ? null : selling - cost;
                         return (
@@ -408,6 +410,7 @@ export function PackagesClient() {
                                 "text-right tabular-nums",
                                 profit === null ? "text-secondary-text" : profit < 0 ? "text-danger" : "text-success",
                               )}
+                              title={cost === null ? "No cost yet: set the USDT rate in Settings" : undefined}
                             >
                               {profit === null ? "—" : formatBDT(profit)}
                             </td>
