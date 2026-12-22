@@ -67,6 +67,9 @@ export function PackagesClient() {
 
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<Package | null>(null);
+  // Supplier packages are bought for their own game: moving one would sell
+  // one game and deliver another's top-up.
+  const gameLocked = Boolean(editing?.supplier_product_key);
   const [form, setForm] = useState<PackageFormState>(EMPTY_FORM);
   const [saving, setSaving] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -476,6 +479,8 @@ export function PackagesClient() {
                 className="select"
                 value={form.gameId}
                 onChange={(event) => updateForm("gameId", event.target.value)}
+                disabled={gameLocked}
+                aria-describedby={gameLocked ? "pkg-game-locked" : undefined}
                 required
               >
                 <option value="">Select a game</option>
@@ -485,6 +490,11 @@ export function PackagesClient() {
                   </option>
                 ))}
               </select>
+              {gameLocked ? (
+                <p id="pkg-game-locked" className="mt-xs font-body text-body-sm text-secondary-text">
+                  This package comes from the supplier for this game, so it cannot move to another game.
+                </p>
+              ) : null}
             </div>
             <div>
               <label className="field-label" htmlFor="pkg-name">Package name</label>
