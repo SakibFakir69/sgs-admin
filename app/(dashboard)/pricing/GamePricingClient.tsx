@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 
 import { GameImage } from "@/components/ui/GameImage";
+import { SupplierGameCard } from "./SupplierGameCard";
 import { SupplierRegionsCard } from "./SupplierRegionsCard";
 import { Icon } from "@/components/ui/Icon";
 import { EmptyState, ErrorState, PageHeader } from "@/components/ui/Primitives";
@@ -500,7 +501,20 @@ function GameDetail({ gameId, usdtRate, supplierReady }: { gameId: string; usdtR
         </section>
       ) : null}
 
-      <SupplierRegionsCard gameId={game.id} gameName={game.name} onChanged={() => void refetch()} />
+      <SupplierGameCard
+        gameId={game.id}
+        gameName={game.name}
+        linkedSlug={game.supplier_game_slug ?? null}
+        supplierReady={supplierReady}
+        onChanged={() => void refetch()}
+      />
+
+      <SupplierRegionsCard
+        key={game.supplier_game_slug ?? "unlinked"}
+        gameId={game.id}
+        gameName={game.name}
+        onChanged={() => void refetch()}
+      />
 
       <form className="card card-pad flex flex-col gap-md" onSubmit={saveSettings}>
         <header>

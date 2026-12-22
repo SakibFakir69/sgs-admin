@@ -623,6 +623,8 @@ export interface PricingGame {
   image_url: string | null;
   is_active: boolean;
   is_published: boolean;
+  /** The RechargeGames game this game is linked to (e.g. mobile-legends). */
+  supplier_game_slug?: string | null;
   supplier_synced_at: string | null;
   profit_margin: number | null;
   pricing_mode: PricingMode;
