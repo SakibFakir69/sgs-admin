@@ -56,6 +56,8 @@ export interface Package {
   name: string;
   description: string | null;
   price: number | null;
+  /** Supplier price in USD (RechargeGames packages). */
+  supplier_price?: number | null;
   selling_price: number;
   currency?: string;
   region: string | null;

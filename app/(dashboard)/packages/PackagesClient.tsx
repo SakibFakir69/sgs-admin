@@ -15,7 +15,7 @@ import {
 import { Switch } from "@/components/ui/Switch";
 import { useToast } from "@/components/ui/Toast";
 import { apiFetch, useDebouncedValue, usePageTitle, useSearchParamState } from "@/lib/api";
-import { rtkErrorMessage, useGetGamesQuery, useGetPackagesByGameQuery } from "@/lib/redux/api";
+import { rtkErrorMessage, useGetGamesQuery, useGetPackagesByGameQuery, useGetUsdtRateQuery } from "@/lib/redux/api";
 import type { Package } from "@/lib/types";
 import { cn, formatBDT } from "@/lib/utils";
 
@@ -58,6 +58,9 @@ export function PackagesClient() {
   usePageTitle("Packages");
 
   const { data: gamesData } = useGetGamesQuery();
+  // Cost of a supplier package = its USD price × the USDT rate.
+  const { data: rateData } = useGetUsdtRateQuery();
+  const usdtRate = rateData?.usdtRate && rateData.usdtRate > 0 ? rateData.usdtRate : null;
   const games = gamesData ?? [];
 
   const [gameFilter, setGameFilter] = useState("");
@@ -388,11 +391,23 @@ export function PackagesClient() {
                     </thead>
                     <tbody>
                       {packages.map((pkg) => {
-                        // A cost of 0 means it is not worked out yet (no USDT rate),
-                        // not that the package is free: show no profit then.
-                        const cost = Number(pkg.price) > 0 ? Number(pkg.price) : null;
+                        // Cost: the saved BDT cost, else the supplier USD price × the
+                        // USDT rate. A cost of 0 is unknown, never free: no profit then.
+                        const usd = Number(pkg.supplier_price) > 0 ? Number(pkg.supplier_price) : null;
+                        const cost =
+                          Number(pkg.price) > 0
+                            ? Number(pkg.price)
+                            : usd !== null && usdtRate !== null
+                              ? Math.round(usd * usdtRate * 100) / 100
+                              : null;
                         const selling = Number(pkg.selling_price) || 0;
                         const profit = cost === null || selling <= 0 ? null : selling - cost;
+                        const missing =
+                          cost !== null
+                            ? null
+                            : usd !== null
+                              ? "Set the USDT rate in Settings → Supplier pricing"
+                              : "Add the cost: edit this package";
                         return (
                           <tr key={pkg.id}>
                             <td className="max-w-[280px]">
@@ -403,7 +418,18 @@ export function PackagesClient() {
                               </p>
                             </td>
                             <td className="text-right tabular-nums text-secondary-text">
-                              {cost === null ? "—" : formatBDT(cost)}
+                              {cost !== null ? (
+                                formatBDT(cost)
+                              ) : usd !== null ? (
+                                <span title={missing ?? undefined}>
+                                  ${usd.toFixed(2)}
+                                  <span className="block font-body text-body-sm text-warning">Set USDT rate</span>
+                                </span>
+                              ) : (
+                                <span className="font-body text-body-sm text-warning" title={missing ?? undefined}>
+                                  No cost
+                                </span>
+                              )}
                             </td>
                             <td className="text-right font-label text-label-md text-primary-text tabular-nums">
                               {selling > 0 ? formatBDT(selling) : "—"}
@@ -413,9 +439,9 @@ export function PackagesClient() {
                                 "text-right tabular-nums",
                                 profit === null ? "text-secondary-text" : profit < 0 ? "text-danger" : "text-success",
                               )}
-                              title={cost === null ? "No cost yet: set the USDT rate in Settings" : undefined}
+                              title={missing ?? undefined}
                             >
-                              {profit === null ? "—" : formatBDT(profit)}
+                              {profit !== null ? formatBDT(profit) : selling <= 0 ? "Set a price" : "Needs cost"}
                             </td>
                             <td>
                               <Switch
