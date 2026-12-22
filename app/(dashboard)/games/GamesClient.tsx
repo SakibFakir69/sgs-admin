@@ -11,7 +11,8 @@ import { EmptyState, ErrorState, PageHeader } from "@/components/ui/Primitives";
 import { Switch } from "@/components/ui/Switch";
 import { useToast } from "@/components/ui/Toast";
 import { apiFetch, usePageTitle, useSearchParamState } from "@/lib/api";
-import { rtkErrorMessage, useGetGamesQuery, useSetGameActiveMutation } from "@/lib/redux/api";
+import { adminApi, rtkErrorMessage, useGetGamesQuery, useSetGameActiveMutation } from "@/lib/redux/api";
+import { useAppDispatch } from "@/lib/redux/store";
 import type { Game } from "@/lib/types";
 import { cn, formatNumber, slugify } from "@/lib/utils";
 
@@ -65,6 +66,7 @@ export function GamesClient() {
   const statusParam = searchParams.get("status");
   const status: StatusFilter = statusParam === "active" || statusParam === "inactive" ? statusParam : "all";
   const [setGameActive] = useSetGameActiveMutation();
+  const dispatch = useAppDispatch();
   const [pendingToggles, setPendingToggles] = useState<Record<string, boolean>>({});
 
   const { data: gamesData, error: queryError, isFetching: loading, refetch } = useGetGamesQuery(undefined, {
@@ -154,12 +156,14 @@ export function GamesClient() {
       };
 
       let gameId: string;
+      let activation: { packages_imported?: number; sync_error?: string | null } = {};
       if (editing) {
-        const updated = await apiFetch<Game>(`/admin/games/${editing.id}`, {
+        const updated = await apiFetch<Game & typeof activation>(`/admin/games/${editing.id}`, {
           method: "PATCH",
           json: payload,
         });
         gameId = updated.id;
+        if (form.isActive && !editing.is_active) activation = updated;
       } else {
         const created = await apiFetch<Game>("/admin/games", {
           method: "POST",
@@ -174,7 +178,17 @@ export function GamesClient() {
         await apiFetch(`/admin/games/${gameId}/image`, { method: "POST", body });
       }
 
-      toast(editing ? "Game updated." : "Game created.");
+      if (activation.sync_error) {
+        toast(`Game saved and switched on, but importing its packages failed: ${activation.sync_error}`, "error");
+      } else if (activation.packages_imported) {
+        toast(
+          `Game saved and switched on. ${formatNumber(activation.packages_imported)} package${activation.packages_imported === 1 ? "" : "s"} imported: set prices in Pricing to put it on sale.`,
+        );
+      } else {
+        toast(editing ? "Game updated." : "Game created.");
+      }
+      // Packages and prices may have changed with the game.
+      dispatch(adminApi.util.invalidateTags([{ type: "Package", id: "LIST" }, "Pricing"]));
       setModalOpen(false);
       await refetch();
     } catch (err) {

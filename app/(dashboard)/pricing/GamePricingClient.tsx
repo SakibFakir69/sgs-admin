@@ -13,6 +13,7 @@ import { Switch } from "@/components/ui/Switch";
 import { useToast } from "@/components/ui/Toast";
 import { usePageTitle } from "@/lib/api";
 import {
+  adminApi,
   rtkErrorMessage,
   useGetPricingGameQuery,
   useGetPricingGamesQuery,
@@ -20,6 +21,7 @@ import {
   useSyncPricingGameMutation,
   useUpdatePricingPackageMutation,
 } from "@/lib/redux/api";
+import { useAppDispatch } from "@/lib/redux/store";
 import type { PricingGame, PricingMode, PricingPackage, SyncSummary } from "@/lib/types";
 import { cn, formatBDT, formatDateTime, formatNumber } from "@/lib/utils";
 
@@ -342,6 +344,18 @@ const GameListItem = memo(function GameListItem({
 
 function GameDetail({ gameId, usdtRate, supplierReady }: { gameId: string; usdtRate: number | null; supplierReady: boolean }) {
   const { toast } = useToast();
+  const dispatch = useAppDispatch();
+  // A link or region change also changes the Games, Packages and Pricing lists.
+  const refreshAll = useCallback(() => {
+    dispatch(
+      adminApi.util.invalidateTags([
+        { type: "Pricing", id: gameId },
+        { type: "Pricing", id: "LIST" },
+        { type: "Game", id: "LIST" },
+        { type: "Package", id: "LIST" },
+      ]),
+    );
+  }, [dispatch, gameId]);
   const { data, error, isLoading, isFetching, refetch } = useGetPricingGameQuery(gameId, {
     refetchOnMountOrArgChange: 30,
   });
@@ -458,14 +472,14 @@ function GameDetail({ gameId, usdtRate, supplierReady }: { gameId: string; usdtR
         gameName={game.name}
         linkedSlug={game.supplier_game_slug ?? null}
         supplierReady={supplierReady}
-        onChanged={() => void refetch()}
+        onChanged={refreshAll}
       />
 
       <SupplierRegionsCard
         key={game.supplier_game_slug ?? "unlinked"}
         gameId={game.id}
         gameName={game.name}
-        onChanged={() => void refetch()}
+        onChanged={refreshAll}
       />
 
       {usdtRate === null ? (

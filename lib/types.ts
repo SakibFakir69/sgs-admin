@@ -688,7 +688,10 @@ export interface UsdtRateResponse {
 
 export interface UsdtRateUpdateResponse {
   usdtRate: number;
-  recalculated: number;
+  /** Packages whose cost changed with the rate. */
+  costsUpdated?: number;
+  /** Live packages switched off because the new cost is above their price. */
+  switchedOffBelowCost?: number;
 }
 
 /* ---------------------------------------------------------- supplier spend */

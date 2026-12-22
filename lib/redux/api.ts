@@ -739,7 +739,8 @@ function createAdminApi() {
         method: "POST",
         body: {},
       }),
-      invalidatesTags: [{ type: "Game", id: "LIST" }, "Pricing", "Search"],
+      // Switching a game on imports its packages.
+      invalidatesTags: [{ type: "Game", id: "LIST" }, "Pricing", "Search", { type: "Package", id: "LIST" }],
       async onQueryStarted({ id, active }, { dispatch, queryFulfilled }) {
         const patch = dispatch(
           adminApi.util.updateQueryData("getGames", undefined, (draft) => {
@@ -785,7 +786,7 @@ function createAdminApi() {
         method: "PATCH",
         body,
       }),
-      invalidatesTags: [{ type: "Pricing", id: "LIST" }],
+      invalidatesTags: [{ type: "Pricing", id: "LIST" }, { type: "Game", id: "LIST" }, { type: "Package", id: "LIST" }],
       async onQueryStarted({ gameId }, { dispatch, queryFulfilled }) {
         try {
           const { data } = await queryFulfilled;
@@ -798,7 +799,8 @@ function createAdminApi() {
 
     updatePricingPackage: builder.mutation<PricingPackage, UpdatePricingPackageArgs>({
       query: ({ id, body }) => ({ url: `/admin/pricing/packages/${id}`, method: "PATCH", body }),
-      invalidatesTags: [{ type: "Pricing", id: "LIST" }, { type: "Package", id: "LIST" }],
+      // A price decides whether a game is on sale: the Games counts change too.
+      invalidatesTags: [{ type: "Pricing", id: "LIST" }, { type: "Package", id: "LIST" }, { type: "Game", id: "LIST" }],
       async onQueryStarted({ id, gameId, body }, { dispatch, queryFulfilled }) {
         const patch = dispatch(
           adminApi.util.updateQueryData("getPricingGame", gameId, (draft) => {

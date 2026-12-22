@@ -29,7 +29,13 @@ export function SupplierPricingCard() {
     try {
       const result = await saveRate(parsed).unwrap();
       setDraft(null);
-      toast(`Rate saved, ${result.recalculated} automatic price${result.recalculated === 1 ? "" : "s"} updated.`);
+      const off = result.switchedOffBelowCost ?? 0;
+      toast(
+        off > 0
+          ? `Rate saved. ${off} package${off === 1 ? " now costs" : "s now cost"} more than its selling price and ${off === 1 ? "was" : "were"} switched off: raise the price in Pricing to sell again.`
+          : "Rate saved. Costs and profits are updated; selling prices did not change.",
+        off > 0 ? "error" : undefined,
+      );
     } catch (err) {
       toast(rtkErrorMessage(err, "Unable to save the USDT rate."), "error");
     }

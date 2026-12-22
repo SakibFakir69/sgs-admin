@@ -43,6 +43,7 @@ export function OrderDetailClient() {
   const [reason, setReason] = useState("");
   const [refundAmount, setRefundAmount] = useState("");
   const [refundReference, setRefundReference] = useState("");
+  const [giftCodes, setGiftCodes] = useState("");
   const [supplierChecked, setSupplierChecked] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [supplierAction, setSupplierAction] = useState<"submit" | "sync" | null>(null);
@@ -87,6 +88,9 @@ export function OrderDetailClient() {
     }
     return { memo: order.notes };
   })();
+  // A gift card not sent to a supplier: the admin types the code to send.
+  const needsHandCodes =
+    notes?.delivery === "code" && !order?.supplier_product_key && !order?.supplier_delivery_note;
   const verifiedUsername =
     typeof notes?.verifiedUsername === "string" && notes.verifiedUsername.trim()
       ? notes.verifiedUsername.trim()
@@ -97,6 +101,7 @@ export function OrderDetailClient() {
     setReason("");
     setRefundAmount("");
     setRefundReference("");
+    setGiftCodes("");
     setSupplierChecked(false);
     setModalOpen(true);
   }
@@ -148,6 +153,14 @@ export function OrderDetailClient() {
             ...(refundAmount.trim() ? { amount: Number(refundAmount) } : {}),
             ...(refundReference.trim() ? { reference: refundReference.trim() } : {}),
           };
+        }
+        if (action === "deliver" && needsHandCodes) {
+          if (!giftCodes.trim()) {
+            toast("Enter the gift card code to send to the customer.", "error");
+            setSubmitting(false);
+            return;
+          }
+          body.codes = giftCodes.trim();
         }
         if (
           supplierChecked &&
@@ -830,6 +843,25 @@ export function OrderDetailClient() {
               />
             </div>
             {hasSupplier ? <SupplierCheckedField checked={supplierChecked} onChange={setSupplierChecked} /> : null}
+          </div>
+        ) : null}
+
+        {action === "deliver" && needsHandCodes ? (
+          <div>
+            <label className="field-label" htmlFor="gift-codes">
+              Gift card code(s)
+            </label>
+            <textarea
+              id="gift-codes"
+              className="input min-h-24 font-mono"
+              value={giftCodes}
+              onChange={(event) => setGiftCodes(event.target.value)}
+              placeholder="One code per line"
+              maxLength={4000}
+            />
+            <p className="mt-xs font-body text-body-sm text-secondary-text">
+              The customer sees these on My Orders with a Copy button.
+            </p>
           </div>
         ) : null}
 
