@@ -261,8 +261,13 @@ export function SettingsClient() {
                 Maintenance mode
               </label>
               <p className="font-body text-body-sm text-secondary-text">
-                When enabled, the storefront shows the maintenance message instead of checkout.
+                When on, customers cannot place new orders and every page of the shop shows the message below.
+                Orders already placed can still be paid, and you can keep delivering them. Takes effect within
+                about half a minute of saving.
               </p>
+              {form.maintenanceMode ? (
+                <span className="badge-warning self-start">Shop is in maintenance after you save</span>
+              ) : null}
             </div>
           </div>
           <div>
@@ -274,7 +279,7 @@ export function SettingsClient() {
               onChange={(event) => update("maintenanceMessage", event.target.value)}
               maxLength={1000}
               disabled={!canEdit}
-              placeholder="We'll be back shortly. Thanks for your patience!"
+              placeholder="Leave empty for: We are doing some maintenance and new orders are paused. Please check back soon."
             />
           </div>
         </section>
