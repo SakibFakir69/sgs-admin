@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, useCallback, useEffect, useMemo, useState, type KeyboardEvent, type ReactNode } from "react";
+import { memo, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 
@@ -27,7 +27,7 @@ import { cn, formatBDT, formatDateTime, formatNumber } from "@/lib/utils";
 
 /* ------------------------------------------------------------------ helpers */
 
-type PackagePatch = { pricingMode?: PricingMode; sellingPrice?: number; isActive?: boolean };
+type PackagePatch = { pricingMode?: PricingMode; isActive?: boolean };
 
 function round2(value: number): number {
   return Math.round((value + Number.EPSILON) * 100) / 100;
@@ -152,7 +152,7 @@ export function GamePricingClient() {
     <div className="flex flex-col gap-lg lg:gap-xl">
       <PageHeader
         title="Game Pricing"
-        subtitle="Enter selling prices for your active games. Supplier costs come from RechargeGames."
+        subtitle="Cost per item for each game, worked out from RechargeGames prices and your USDT rate."
         actions={
           <>
             <button type="button" className="btn-secondary" onClick={() => void refetchGames()} disabled={gamesFetching}>
@@ -175,8 +175,12 @@ export function GamePricingClient() {
       <div className="flex items-start gap-sm rounded border border-border bg-surface px-md py-sm font-body text-body-sm text-secondary-text">
         <Icon name="info" className="text-info text-title-md shrink-0 mt-[2px]" />
         <p>
-          Supplier costs sync from RechargeGames every day; only Bangladesh-server and global top-up packages are kept. You enter every
-          selling price by hand, and sync never changes it. Profit is <span className="text-primary-text">selling price − supplier cost</span>.
+          Supplier costs sync from RechargeGames every day; only Bangladesh-server and global top-up packages are kept. Cost per item ={" "}
+          <span className="text-primary-text">RechargeGames price (USDT) × your USDT rate</span>. Set selling prices afterwards on the{" "}
+          <Link href="/packages" className="underline font-label text-label-md">
+            Packages
+          </Link>{" "}
+          page.
         </p>
       </div>
 
@@ -192,7 +196,7 @@ export function GamePricingClient() {
 
       {supplier && supplier.usdt_rate === null ? (
         <Banner tone="danger" icon="error">
-          Set the USDT → BDT rate in Settings before automatic prices can be calculated.{" "}
+          Set the USDT → BDT rate in Settings so the cost of each package can be worked out.{" "}
           <Link href="/settings#supplier-pricing" className="underline font-label text-label-md">
             Open Settings
           </Link>
@@ -404,18 +408,6 @@ function GameDetail({ gameId, usdtRate, supplierReady }: { gameId: string; usdtR
     return sorted.filter((p) => p.name.toLowerCase().includes(term) || (p.region ?? "").toLowerCase().includes(term));
   }, [packages, packageSearch]);
 
-  const belowCostCount = useMemo(
-    () =>
-      packages.filter(
-        (p) =>
-          p.supplier_cost_bdt !== null &&
-          p.supplier_cost_bdt !== undefined &&
-          Number(p.selling_price) > 0 &&
-          Number(p.selling_price) < p.supplier_cost_bdt,
-      ).length,
-    [packages],
-  );
-
   if (isLoading) return <DetailSkeleton />;
   if (error && !data) {
     return <ErrorState message={rtkErrorMessage(error, "Unable to load this game.")} onRetry={() => void refetch()} />;
@@ -484,7 +476,7 @@ function GameDetail({ gameId, usdtRate, supplierReady }: { gameId: string; usdtR
 
       {usdtRate === null ? (
         <p className="rounded border border-warning/40 bg-warning-container p-sm font-body text-body-sm text-on-warning-container">
-          No USDT to BDT rate is set, so supplier costs and profit cannot be shown yet.{" "}
+          No USDT to BDT rate is set, so the cost per item cannot be worked out yet.{" "}
           <Link href="/settings#supplier-pricing" className="underline font-label text-label-md">
             Set the rate in Settings
           </Link>
@@ -497,13 +489,8 @@ function GameDetail({ gameId, usdtRate, supplierReady }: { gameId: string; usdtR
           <div>
             <h3 className="section-title">Packages ({packages.length})</h3>
             <p className="section-subtitle">
-              Type each selling price and press Enter or Save. Profit is the price minus the supplier cost.
-              {belowCostCount > 0 ? (
-                <span className="text-danger">
-                  {" "}
-                  {belowCostCount} package{belowCostCount === 1 ? " is" : "s are"} priced below cost.
-                </span>
-              ) : null}
+              Cost per item = RechargeGames price (USDT) × your USDT rate
+              {usdtRate !== null ? ` (${money(usdtRate)})` : ""}. Selling prices are set on the Packages page.
             </p>
           </div>
           {packages.length > 8 ? (
@@ -522,13 +509,11 @@ function GameDetail({ gameId, usdtRate, supplierReady }: { gameId: string; usdtR
         </header>
 
         <div
-          className="hidden lg:grid grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,1.2fr)_minmax(0,0.9fr)_90px] gap-md px-md py-sm border-b border-border font-label text-label-sm text-secondary-text"
+          className="hidden lg:grid grid-cols-[minmax(0,2fr)_minmax(0,1.4fr)_90px] gap-md px-md py-sm border-b border-border font-label text-label-sm text-secondary-text"
           aria-hidden="true"
         >
           <span>Package</span>
-          <span className="text-right">Supplier cost</span>
-          <span>Selling price</span>
-          <span className="text-right">Profit</span>
+          <span className="text-right">Cost per item</span>
           <span className="text-right">Active</span>
         </div>
 
@@ -549,7 +534,7 @@ function GameDetail({ gameId, usdtRate, supplierReady }: { gameId: string; usdtR
         ) : (
           <ul className="divide-y divide-border">
             {filteredPackages.map((pkg) => (
-              <PackageRow key={pkg.id} pkg={pkg} busy={Boolean(busy[pkg.id])} onPatch={patchPackage} />
+              <PackageRow key={pkg.id} pkg={pkg} usdtRate={usdtRate} busy={Boolean(busy[pkg.id])} onPatch={patchPackage} />
             ))}
           </ul>
         )}
@@ -562,57 +547,23 @@ function GameDetail({ gameId, usdtRate, supplierReady }: { gameId: string; usdtR
 
 const PackageRow = memo(function PackageRow({
   pkg,
+  usdtRate,
   busy,
   onPatch,
 }: {
   pkg: PricingPackage;
+  usdtRate: number | null;
   busy: boolean;
   onPatch: (pkg: PricingPackage, body: PackagePatch, success?: string) => Promise<boolean>;
 }) {
   const cost = pkg.supplier_cost_bdt;
   const hasCost = cost !== null && cost !== undefined;
-  const [priceDraft, setPriceDraft] = useState<string | null>(null);
-  const priceInput = priceDraft ?? (Number(pkg.selling_price) > 0 ? String(pkg.selling_price) : "");
-  const draftNumber = Number(priceInput);
-  const draftValid = priceInput.trim() === "" || (Number.isFinite(draftNumber) && draftNumber >= 0 && draftNumber <= 10_000_000);
-  const priceDirty =
-    priceDraft !== null &&
-    priceInput.trim() !== "" &&
-    draftValid &&
-    Math.abs(round2(draftNumber) - Number(pkg.selling_price)) >= 0.005;
-
-  // Profit follows what is typed, before it is saved.
-  const effectivePrice = priceDraft !== null && draftValid && priceInput.trim() !== "" ? draftNumber : Number(pkg.selling_price) || 0;
-  const profit = hasCost && effectivePrice > 0 ? round2(effectivePrice - (cost as number)) : null;
-  const profitPct =
-    hasCost && (cost as number) > 0 && effectivePrice > 0
-      ? round2(((effectivePrice - (cost as number)) / (cost as number)) * 100)
-      : null;
-  const belowCost = hasCost && effectivePrice > 0 && effectivePrice < (cost as number);
   const outOfStock = !pkg.supplier_available;
-  const unpriced = !(Number(pkg.selling_price) > 0);
-
-  async function savePrice() {
-    if (!priceDirty) return;
-    const ok = await onPatch(pkg, { sellingPrice: round2(draftNumber) }, `${pkg.name}: price saved.`);
-    if (ok) setPriceDraft(null);
-  }
-
-  function onPriceKey(event: KeyboardEvent<HTMLInputElement>) {
-    if (event.key === "Enter") {
-      event.preventDefault();
-      void savePrice();
-    } else if (event.key === "Escape") {
-      setPriceDraft(null);
-    }
-  }
-
   return (
     <li
       className={cn(
-        "grid grid-cols-2 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,1.2fr)_minmax(0,0.9fr)_90px] gap-x-md gap-y-sm px-md py-md items-center transition-colors",
+        "grid grid-cols-2 lg:grid-cols-[minmax(0,2fr)_minmax(0,1.4fr)_90px] gap-x-md gap-y-sm px-md py-md items-center transition-colors",
         !pkg.is_active && "bg-midnight-ink/40",
-        belowCost && "bg-danger-container/30",
       )}
     >
       <div className="col-span-2 lg:col-span-1 min-w-0">
@@ -626,80 +577,24 @@ const PackageRow = memo(function PackageRow({
             </span>
           ) : null}
           {outOfStock ? <span className="badge-danger">Out of stock at supplier</span> : null}
-          {belowCost ? <span className="badge-danger">Below cost</span> : null}
-          {unpriced ? <span className="badge-warning">Needs a price</span> : null}
         </div>
       </div>
 
       <div className="lg:text-right tabular-nums">
-        <p className="lg:hidden font-label text-label-sm text-secondary-text">Supplier cost</p>
+        <p className="lg:hidden font-label text-label-sm text-secondary-text">Cost per item</p>
         {pkg.supplier_price === null || pkg.supplier_price === undefined ? (
           <p className="font-body text-body-sm text-secondary-text">Not from supplier</p>
         ) : (
           <>
             <p className="font-label text-label-md text-primary-text">{hasCost ? money(cost) : "Set USDT rate"}</p>
-            <p className="font-body text-body-sm text-secondary-text">{usdt(pkg.supplier_price)}</p>
-          </>
-        )}
-      </div>
-
-
-      <div className="min-w-0">
-        <p className="lg:hidden font-label text-label-sm text-secondary-text mb-xs">Selling price</p>
-          <div className="flex items-center gap-xs">
-            <div className="relative flex-1 min-w-0 max-w-[150px]">
-              <span className="absolute left-3 top-1/2 -translate-y-1/2 text-secondary-text pointer-events-none">৳</span>
-              <input
-                type="number"
-                inputMode="decimal"
-                min={0}
-                step="0.01"
-                className={cn("input pl-7 h-9 tabular-nums", (belowCost || !draftValid) && "border-danger")}
-                placeholder="Enter price"
-                value={priceInput}
-                onChange={(event) => setPriceDraft(event.target.value)}
-                onKeyDown={onPriceKey}
-                disabled={busy}
-                aria-label={`Selling price for ${pkg.name} in taka`}
-                aria-invalid={belowCost || !draftValid}
-              />
-            </div>
-            {priceDirty ? (
-              <>
-                <button type="button" className="btn-primary btn-sm" onClick={() => void savePrice()} disabled={busy}>
-                  {busy ? "…" : "Save"}
-                </button>
-                <button
-                  type="button"
-                  className="btn-icon w-8 h-8"
-                  onClick={() => setPriceDraft(null)}
-                  aria-label={`Discard price change for ${pkg.name}`}
-                >
-                  <Icon name="close" />
-                </button>
-              </>
-            ) : null}
-          </div>
-      </div>
-
-      <div className="lg:text-right tabular-nums">
-        <p className="lg:hidden font-label text-label-sm text-secondary-text">Profit</p>
-        {profit === null || profit === undefined ? (
-          <p className="font-body text-body-sm text-secondary-text">—</p>
-        ) : (
-          <>
-            <p className={cn("font-label text-label-md", profit >= 0 ? "text-acid-lime" : "text-danger")}>
-              {profit > 0 ? "+" : ""}
-              {money(profit)}
-            </p>
             <p className="font-body text-body-sm text-secondary-text">
-              {profitPct === null || profitPct === undefined
-                ? "—"
-                : `${profitPct > 0 ? "+" : ""}${Number(profitPct).toFixed(1)}%`}
+              {usdt(pkg.supplier_price)}
+              {hasCost && usdtRate !== null ? ` × ${money(usdtRate)}` : ""}
             </p>
           </>
         )}
       </div>
+
 
       <div className="flex lg:justify-end items-center gap-sm">
         <span className="lg:hidden font-label text-label-sm text-secondary-text">Active</span>
